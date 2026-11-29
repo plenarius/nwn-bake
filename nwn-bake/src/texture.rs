@@ -8,6 +8,9 @@
 //! priority ([`mg_resman::ResMan::texture`]: within each layer class a DDS beats a TGA), or a PLT. A coloured part (a creature's or
 //! an item's) that no material names takes its PLT before a plain image of the same name. This is the rule Moonglow's renderer
 //! uses (`mg_render::Assets for ResMan`), so a picture drawn by it and data written here agree.
+//!
+//! A name longer than a resource's 16 characters means its first 16, as in the game ([`game_name`]): a model's `bitmap
+//! wsf01_fieldstne44` draws `wsf01_fieldstne4`, with that name's material and TXI.
 
 use std::borrow::Cow;
 
@@ -16,6 +19,12 @@ use mg_core::{ResRef, ResType};
 use mg_image::mtr::Mtr;
 use mg_resman::ResKey;
 use mg_rules::GameData;
+
+/// The name the game finds texture name `name` by: its first 16 characters, a resource name's (`wsf01_fieldstne44` draws
+/// `wsf01_fieldstne4`). A model's or material's name is cut once, where it is read, so every name handed on is one the game has.
+pub fn game_name(name: &str) -> String {
+    name.char_indices().nth(ResRef::MAX_LEN).map_or(name, |(i, _)| &name[..i]).to_string()
+}
 
 /// The material (`.mtr`) named `name`, if the game has one.
 pub fn material(game: &GameData, name: &str) -> Option<Mtr> {

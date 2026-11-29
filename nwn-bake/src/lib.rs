@@ -130,7 +130,9 @@ pub struct ModelTexture {
 pub fn model_textures(game: &GameData, resref: &str) -> Result<Vec<ModelTexture>> {
     let data = game.resman.get_named(resref, ResType::MDL).with_context(|| format!("no model {resref}"))?;
     let model = Model::read(&data).with_context(|| format!("reading {resref}"))?;
-    let named = |t: &Option<String>| t.clone().filter(|t| !t.is_empty() && !t.eq_ignore_ascii_case("null")).map(|t| t.to_ascii_lowercase());
+    let named = |t: &Option<String>| {
+        t.as_deref().filter(|t| !t.is_empty() && !t.eq_ignore_ascii_case("null")).map(|t| texture::game_name(t).to_ascii_lowercase())
+    };
     let mut count: std::collections::BTreeMap<String, usize> = Default::default();
     for node in &model.nodes {
         let NodeKind::Mesh(mesh) = &node.kind else { continue };
@@ -366,7 +368,7 @@ pub struct Flat {
     pub positions: Vec<[f32; 3]>,
     /// Three UVs a triangle.
     pub uvs: Vec<[f32; 2]>,
-    /// (texture, first triangle, triangle count), in order.
+    /// (texture, first triangle, triangle count), in order. The texture is the name the game finds ([`texture::game_name`]).
     pub groups: Vec<(String, usize, usize)>,
     /// Transparency hints by group (foliage cut-outs keep their look).
     pub transparency: Vec<u32>,
@@ -424,7 +426,7 @@ pub fn flatten(game: &GameData, resref: &str) -> Result<Flat> {
         }
         let count = f.positions.len() / 3 - start;
         if count > 0 {
-            f.groups.push((texture.to_ascii_lowercase(), start, count));
+            f.groups.push((texture::game_name(&texture).to_ascii_lowercase(), start, count));
             f.transparency.push(mesh.transparency_hint);
         }
     }
