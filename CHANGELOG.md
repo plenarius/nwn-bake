@@ -4,7 +4,7 @@ All notable changes to nwn-bake. Versions follow [Semantic Versioning](https://s
 change the library's API. The area manifest has its own version (`docs/area-iso.md`), and the cache keys hold the pictures'
 version (`PICTURES_VERSION`), which changes whenever a picture would.
 
-## Unreleased
+## 0.7.2 (2026-11-29)
 
 - **Builds for WASI.** The texture decoding and encoding of scenes and area bakes, and the views of `area-iso`, run in turn when
   built for WebAssembly (`wasm32-wasip1`), which has no threads: the Landscaper's browser build bakes with them. Native builds
