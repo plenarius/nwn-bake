@@ -118,6 +118,13 @@ fn the_schema_and_the_checks_agree() {
             "light": {"ambient": "#202020", "diffuse": "#ffffff", "toward": [1, 1, 1]}, "shadows": true, "background": "transparent",
         }),
         serde_json::json!({"objects": [{"placeable": 0}], "camera": {"position": [0, -10, 5], "target": [0, 0, 0], "fov": 60}, "light": "day"}),
+        serde_json::json!({
+            "objects": [{"character": {"race": "elf", "gender": "female", "phenotype": 3, "head": 2, "body": {"torso": 2, "shinl": 3},
+                "armour": {"robe": 4, "lshoul": 3}, "robe": 4, "cloak": 1, "tail": 16, "wings": 0, "colours": {"cloth1": 12, "skin": 3}},
+                "anim": "run", "t": 0.3}],
+            "camera": {"view": "side", "pitch": 12},
+        }),
+        serde_json::json!({"objects": [{"character": {"race": 6, "gender": 1}}], "camera": {"view": "back"}}),
     ];
     for g in &good {
         let errors: Vec<String> = v.iter_errors(g).map(|e| format!("{e} at {}", e.instance_path())).collect();
@@ -135,10 +142,68 @@ fn the_schema_and_the_checks_agree() {
         serde_json::json!({"objects": [{"placeable": 3}], "background": "#abc"}),
         serde_json::json!({"objects": [{"placeable": 3, "scale": 0}]}),
         serde_json::json!({"lines": [{"from": [0, 0, 0], "to": [1, 0, 0], "colour": "red"}]}),
+        serde_json::json!({"objects": [{"character": {}, "creature": "a.utc"}]}),
+        serde_json::json!({"objects": [{"character": {"gender": "other"}}]}),
+        serde_json::json!({"objects": [{"character": {"body": {"tail": 2}}}]}),
+        serde_json::json!({"objects": [{"character": {"colours": {"cloth3": 1}}}]}),
+        serde_json::json!({"objects": [{"character": {"horse": 16}}]}),
+        serde_json::json!({"objects": [{"character": {}}], "camera": {"view": "top"}}),
+        serde_json::json!({"objects": [{"character": {}}], "camera": {"view": "front", "position": [0, -5, 2]}}),
     ];
     for b in &bad {
         assert!(!v.is_valid(b), "the schema takes {b}");
         assert!(serde_json::from_value::<Spec>(b.clone()).map_or(true, |s| s.check().is_err()), "the code takes {b}");
     }
     assert!(!v.is_valid(&serde_json::json!({"objects": [{"placeable": 3}], "zoom": 2})), "an unknown field");
+}
+
+/// The kit with [`fixture::rider_hak`] before it.
+fn riders(tag: &str) -> (fixture::Fixture, Game) {
+    let f = fixture::write(&fixture::dir(tag));
+    fixture::write_hak(&f.user.join("hak/fx_kit.hak"), &fixture::kit_hak());
+    fixture::write_hak(&f.user.join("hak/fx_rider.hak"), &fixture::rider_hak());
+    let game = game::open(&GameOptions {
+        root: Some(f.root.clone()),
+        user: Some(f.user.clone()),
+        haks: Haks::List(vec!["fx_rider".into(), "fx_kit".into(), "fx_tiles".into()]),
+        tlk: Tlk::None,
+    })
+    .unwrap();
+    (f, game)
+}
+
+fn models(p: &nwn_bake::scene::Parts) -> Vec<&str> {
+    p.models.iter().map(|m| m.model.as_str()).collect()
+}
+
+#[test]
+fn a_character_in_the_spec_has_every_part_and_its_head() {
+    let (_f, game) = riders("scene-character");
+    let s = spec(serde_json::json!({"objects": [
+        {"character": {"race": "fxfolk"}},
+        {"character": {"race": 0, "phenotype": 3, "cloak": 1, "tail": 1}, "anim": "run", "t": 0.5},
+        {"character": {"race": "FxFolk", "gender": "female", "robe": 1}},
+        {"character": {"appearance": 1, "head": 0, "body": {"torso": 2}, "armour": {"belt": 1}}},
+    ]}));
+    let found = parts(&game, &s, &Items::game()).unwrap();
+    assert!(found.iter().all(|p| p.kind == "character" && p.missing_items.is_empty()));
+    // The belt is 0 on a bare body, as a blueprint the toolset makes has it.
+    assert_eq!(models(&found[0]), ["pmx0", "pmx0_chest001", "pmx0_neck001", "pmx0_head001"], "the race's first parts, the head too");
+    assert_eq!(found[0].anim, "pause1");
+    // Mounted: its own skeleton and cloak; the head and parts it has none of are phenotype 0's.
+    assert_eq!(models(&found[1]), ["pmx3", "pmx3_cloak_001", "pmx0_chest001", "pmx0_neck001", "pmx0_head001", "fx_horse"]);
+    assert!(found[1].models[1].item, "the cloak is worn");
+    assert_eq!(found[1].anim, "run");
+    assert_eq!(models(&found[2]), ["pfx0", "pfx0_robe001", "pfx0_neck001", "pfx0_head001"], "the robe hides the chest, not the head");
+    assert_eq!(models(&found[3]), ["pmx0", "pmx0_chest002", "pmx0_neck001"], "head 0 is none; an armour part of 1 shows the body");
+}
+
+#[test]
+fn a_character_names_what_is_not_there() {
+    let (_f, game) = riders("scene-character-absent");
+    let e = format!(
+        "{:#}",
+        parts(&game, &spec(serde_json::json!({"objects": [{"character": {"race": "dragon"}}]})), &Items::game()).unwrap_err()
+    );
+    assert!(e.contains("object 0 (character dragon male, phenotype 0)") && e.contains("no racialtypes.2da row"), "{e}");
 }

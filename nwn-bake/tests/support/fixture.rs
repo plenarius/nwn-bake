@@ -633,3 +633,41 @@ pub fn creature(equipped: &[(u32, &str)]) -> Gff {
     let worn = equipped.iter().map(|&(slot, r)| item(slot, &[("EquippedRes", resref(r))])).collect();
     gff(b"UTC ", &[("Appearance_Type", Value::Word(0)), ("Equip_ItemList", Value::List(worn))])
 }
+
+/// A hak of one made-up body of parts, race `x`, listed before the creature kit's: appearance.2da row 1 (`FxFolk`, MODELTYPE
+/// `P`), the racialtypes.2da row naming it, the tables a body of parts reads, and its models: the skeletons `pmx0` and `pmx3`
+/// (mounted), a head, a chest, a neck and a belt, a robe that hides the chest, a cloak and a horse (tailmodel.2da row 1). The
+/// mounted skeleton has a cloak of its own and nothing else, so its head and parts are phenotype 0's, as the game finds them.
+pub fn rider_hak() -> Vec<(String, ResType, Vec<u8>)> {
+    let f = |n: &str, t: ResType, d: &str| (n.to_string(), t, d.as_bytes().to_vec());
+    let m = |name: &str| {
+        (name.to_string(), ResType::MDL, model(name, "character", &[trimesh(&format!("{name}_m"), name, "fx_marker", &square(0.0), &QUAD)]))
+    };
+    let mut hak = vec![
+        f("appearance", ResType::TWODA, "2DA V2.0\n\n   LABEL RACE MODELTYPE WEAPONSCALE\n0  FxBody fx_body F 1\n1  FxFolk X P 1\n"),
+        f("racialtypes", ResType::TWODA, "2DA V2.0\n\n   Label Appearance\n0  FxFolk 1\n"),
+        f("gender", ResType::TWODA, "2DA V2.0\n\n   NAME GENDER\n0  Male M\n1  Female F\n"),
+        f("phenotype", ResType::TWODA, "2DA V2.0\n\n   Label DefaultPhenoType\n0  Normal 0\n1  **** 0\n2  Large 0\n3  Normal_M 0\n"),
+        f(
+            "capart",
+            ResType::TWODA,
+            "2DA V2.0\n\n   NAME MDLNAME NODENAME\n0  Chest chest torso_g\n1  Neck neck neck_g\n2  Belt belt torso_g\n",
+        ),
+        f("parts_robe", ResType::TWODA, "2DA V2.0\n\n   HIDECHEST HIDENECK\n0  0 0\n1  1 0\n"),
+        f(
+            "cloakmodel",
+            ResType::TWODA,
+            "2DA V2.0\n\n   LABEL MODEL TEXTURE HIDEWING HIDETAIL HIDESHOL HIDESHOR ENVMAP\n0  **** 0 0 0 0 0 0 ****\n1  Plain 1 1 0 0 0 0 ****\n",
+        ),
+        f("tailmodel", ResType::TWODA, "2DA V2.0\n\n   LABEL MODEL ENVMAP\n0  **** **** ****\n1  Horse fx_horse ****\n"),
+    ];
+    for name in ["pmx0", "pmx3", "pfx0", "pmx0_head001", "pmx0_chest001", "pmx0_chest002", "pmx0_neck001", "pmx0_belt001"] {
+        hak.push(m(name));
+    }
+    for name in
+        ["pmx0_robe001", "pmx0_cloak_001", "pmx3_cloak_001", "pfx0_head001", "pfx0_chest001", "pfx0_neck001", "pfx0_robe001", "fx_horse"]
+    {
+        hak.push(m(name));
+    }
+    hak
+}

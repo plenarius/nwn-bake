@@ -197,11 +197,24 @@ change leaves the scene alone.
 nwn-bake scene <spec.json|-> <out.png> [--items <dir>] [--strict-items] [--module <module>]
 ```
 
-Placeables (by `placeables.2da` row), models, creatures (`.utc`, `.bic`, nwn_gff's `.utc.json`) and items, each with a position,
-facing, scale and texture replacements, at one camera: from a position, or round a target by yaw, pitch and distance, perspective
-or orthographic, framed to what is drawn when left out. Lines, axis markers, the light, the sun's shadows and the background
-(transparent or a colour) are in the spec too. A creature wears its blueprint's items, looked up as for `thumb`. Prints the
-camera, each object's box and what it left out, and the pixel positions of the spec's `points`, as JSON. See `docs/scene.md`.
+Placeables (by `placeables.2da` row), models, creatures (`.utc`, `.bic`, nwn_gff's `.utc.json`, or described in the spec) and
+items, each with a position, facing, scale and texture replacements, at one camera: from a position, or round a target by yaw,
+pitch and distance, perspective or orthographic, framed to what is drawn when left out. Lines, axis markers, the light, the sun's
+shadows and the background (transparent or a colour) are in the spec too. A creature wears its blueprint's items, looked up as for
+`thumb`. Prints the camera, each object's box and what it left out, and the pixel positions of the spec's `points`, as JSON. See
+`docs/scene.md`.
+
+### A character without a blueprint
+
+A scene's `character` object is a body to wear what is being drawn, described in the spec: a race, a gender, a phenotype, a
+cloak, a robe, armour parts and a horse (a tail of a mounted phenotype), in any animation. Every body part left out is the race's
+first, the head included. `camera.view` puts the camera at the `front`, `back` or `side` of it. See `docs/scene.md`,
+"Characters".
+
+```sh
+echo '{"objects": [{"character": {"race": "human", "phenotype": 3, "cloak": 1, "tail": 16}, "anim": "run", "t": 0.3}],
+       "camera": {"view": "side", "pitch": 12}}' | nwn-bake scene - rider.png --user ~/nwn-home
+```
 
 ## A baker that stays: `serve`
 
