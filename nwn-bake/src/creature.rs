@@ -400,7 +400,7 @@ pub(crate) fn material_maps(game: &GameData, m: &mg_mdl::Mesh, mtr: Option<&Stri
             }
         }
     }
-    names
+    names.map(|n| n.map(|n| crate::texture::game_name(&n)))
 }
 
 /// A normal map as a viewer reads it (RGB, tangent space, Z out): the game's shaders read only its red and green and rebuild Z
@@ -578,7 +578,7 @@ fn bake_scene(
                 // A mesh naming no texture takes one named like its model (helmets), if there is one.
                 .or_else(|| Assets::texture(&game.resman, &gm.model.name.to_ascii_lowercase()).map(|_| gm.model.name.to_ascii_lowercase()))
                 .map(|n| {
-                    let n = inst.textures.as_ref().and_then(|t| t.get(&n)).cloned().unwrap_or(n);
+                    let n = crate::texture::game_name(&inst.textures.as_ref().and_then(|t| t.get(&n)).cloned().unwrap_or(n));
                     match inst.plt_colors {
                         Some(c) => mg_render::colored_name(&n, c),
                         None => n,

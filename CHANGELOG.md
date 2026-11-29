@@ -9,6 +9,12 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
 - **Builds for WASI.** The texture decoding and encoding of scenes and area bakes, and the views of `area-iso`, run in turn when
   built for WebAssembly (`wasm32-wasip1`), which has no threads: the Landscaper's browser build bakes with them. Native builds
   are unchanged.
+- **A texture name past 16 characters means its first 16, as in the game.** A model's `bitmap wsf01_fieldstne44` draws
+  `wsf01_fieldstne4`, with that name's material and TXI, and a name whose first 16 characters name nothing is not found. The cut
+  is made where a model's names are read (`nwn_bake::texture::game_name`), so every name nwn-bake hands on is one the game has:
+  `Flat`'s groups, `model_textures`, the creature and part bakes, the emitters, the area scene's texture names and what it reads
+  for the keys. The Landscaper asked for `mgsd1_towerstone1` and was refused it. Pictures are unchanged; the `.glb`s name such
+  materials by the cut name, so `GLB_VERSION` is 3.
 
 ## 0.7.1 (2026-11-25)
 

@@ -99,7 +99,11 @@ pub fn describe(
             .copied()
             .find(|&c| matches!(model.nodes[c].kind, NodeKind::Reference(_)))
             .map(|c| transform.transform_point3(pose.get(c).map_or(glam::Vec3::ZERO, |m| m.w_axis.truncate())).to_array());
-        let tex = em.texture.as_deref().filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case("null")).map(str::to_ascii_lowercase);
+        let tex = em
+            .texture
+            .as_deref()
+            .filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case("null"))
+            .map(|n| crate::texture::game_name(n).to_ascii_lowercase());
         let file = tex.as_deref().and_then(&mut *texture);
         out.push(json!({
             "node": node.name,

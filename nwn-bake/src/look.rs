@@ -215,7 +215,7 @@ pub fn bake_part(game: &GameData, gpu: &mg_render::Gpu, base: &PartSpec, anim: &
             .or_else(|| inst.textures.as_ref()?.get("").cloned())
             // A mesh naming no texture takes one named like its model (helmets), if there is one.
             .or_else(|| Assets::texture(&game.resman, &gm.model.name.to_ascii_lowercase()).map(|_| gm.model.name.to_ascii_lowercase()))
-            .map(|n| inst.textures.as_ref().and_then(|t| t.get(&n)).cloned().unwrap_or(n).to_ascii_lowercase());
+            .map(|n| crate::texture::game_name(&inst.textures.as_ref().and_then(|t| t.get(&n)).cloned().unwrap_or(n)).to_ascii_lowercase());
         let resolved = tex.as_deref().and_then(|n| texture_kind(game, n, part.map_or(base.colored, |p| p.colored)));
         let (image, plt) = match &resolved {
             Some((image, kind)) => (Some(image.clone()), *kind == TextureKind::Plt),
