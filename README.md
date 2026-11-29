@@ -285,7 +285,7 @@ system at once, so the process can look bigger than what it keeps.
 - `docs/scene.md`: a scene's spec and answer (`scene`, and `serve`'s `scene` request). JSON Schema: `docs/scene.schema.json`.
 - `docs/serve.md`: the `serve` protocol.
 - `docs/testing.md`: the tests, the fixture, the pictures' version and the golden tests on a real install.
-- `docs/DESIGN-app.md`: the design of a desktop app on the library, its screens and the questions to settle. Not built yet.
+- `docs/DESIGN-app.md`: the design of NWN Bake, a desktop and browser app on the library: its screens and decisions. Not built yet.
 - `CHANGELOG.md`, `MOONGLOW.md`.
 
 ## Development

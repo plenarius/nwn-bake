@@ -1,21 +1,24 @@
 # Design: NWN Bake, nwn-bake as a desktop app
 
-Status: design, not built. Revision 2, 2026-11-29: written for the maintainer's review before any code. Question 1 (the name) is
-decided; the other [questions to settle](#questions-to-settle) each carry a recommendation and are open.
+Status: design, not built. Revision 3, 2026-11-29: written for the maintainer's review before any code; every
+[question](#decisions) decided the same day.
 
 A signed desktop app that opens a module and shows it: every area as a picture and in 3D, every character, item and placeable,
 and what changed between two versions. It turns any of them into files for a website. It is built on the `nwn-bake` library, so
-it draws what the command draws, the same way, and every screen can show the command that would do the same job.
+it draws what the command draws, the same way, and every screen can show the command that would do the same job. The same
+page runs in a browser on the visitor's own game files.
 
 Words used here:
 
-- **NWN Bake:** the app (question 1). `nwn-bake` stays the name of the command and the library.
+- **NWN Bake:** the app ([question 1](#1-the-apps-name)). `nwn-bake` stays the name of the command and the library.
 - **Shell:** the app's own program. It opens the window and calls the library.
 - **Webview:** the system's browser engine the window draws its pages with: WebView2 on Windows, WKWebView on macOS, WebKitGTK
   on Linux.
 - **Tauri:** the Rust framework (version 2) that opens a webview window and builds each system's installer. The area editor
   ([nwn-landscaper](https://github.com/plenarius/nwn-landscaper)) ships its desktop app with it.
 - **Atlas:** the grid of every area's picture, drawn from the cache.
+- **WASI:** a standard set of system calls for WebAssembly; nwn-bake builds for it (`wasm32-wasip1`) to run in a browser.
+- **OPFS:** a site's private file storage in the browser (Origin Private File System), kept across visits.
 
 ## The short version
 
@@ -23,13 +26,16 @@ Words used here:
   showing off a hak, and players who want a picture of their own character.
 - **Nine screens**, each over commands that exist: open a module, the atlas, an area, changes, 3D, characters, the scene
   composer, the asset browser and publishing. A job queue runs under all of them.
-- **The library runs inside the app**, on worker threads: one program to sign, no second process to leave behind.
+- **The library runs inside the app**, on worker threads: one program to sign, no second process to leave behind. The app's code
+  is `app/` in this repository, released with the command.
 - **The page is plain JavaScript with a vendored three.js**, as the area editor's page is: no build step, and its 3D viewer can be
   shared.
+- **The same page runs in a browser from the start.** In the browser, nwn-bake built for WASI does the work in a worker, on the
+  visitor's own game folder. Screens that need a GPU (characters, scenes, pictures of objects) are desktop only at first.
 - **Signing and installers reuse the area editor's release jobs**: Azure Artifact Signing on Windows and a notarized Developer ID
   on macOS already sign the `nwn-bake` binary (0.7.1). The app needs one more key, for updates.
-- **The first version** is the module opener, the atlas, the area screen, the job queue and the static site export. They need
-  no engine change.
+- **The first version** is the module opener, the atlas, the area screen, the job queue and the static site export, in the app
+  and in the browser.
 - **Engine work for later screens:** cancelling a job, progress inside one area, a comparison of two module versions in the
   library, and frames for a turntable.
 
@@ -134,11 +140,14 @@ The area batch calls back once per area (`area3d::batch::run`'s `done`), which i
 
 ## The first version
 
-Screens 1, 2 and 3, the job queue and the static site export from screen 9 (maps and area pages). These use only what the library
-has today, and they make the app the place a builder keeps open while working. Screens 4 to 8 follow in the
+Screens 1, 2 and 3, the job queue and the static site export from screen 9 (maps and area pages), in the desktop app and in a
+browser. On the desktop these use only what the library has today; the browser needs a WASI entry point
+([Engine work](#engine-work)). They make the app the place a builder keeps open while working. Screens 4 to 8 follow in the
 [build order](#build-order).
 
-## Questions to settle
+## Decisions
+
+Each question was put to the maintainer with a recommendation on 2026-11-29. All but question 6 went with the recommendation.
 
 ### 1. The app's name
 
@@ -147,42 +156,49 @@ two read as a family and a search for the command finds the app.
 
 ### 2. How the app runs the engine
 
-- **In the shell, as a library (recommended).** The shell calls `nwn_bake` on worker threads. One program to sign, nothing left
-  running when the window closes, and the library's types reach the page without a protocol in between. The area editor chose the
-  same for its engine.
-- **`nwn-bake serve` as a second process.** The protocol exists, but it has no area-3D request and no progress inside a
-  request, and a second binary must be signed, shipped and stopped.
+**Decided: in the shell, as a library.** The shell calls `nwn_bake` on worker threads. One program to sign, nothing left running
+when the window closes, and the library's types reach the page without a protocol in between. The area editor chose the same for
+its engine. Not chosen: `nwn-bake serve` as a second process, which has no area-3D request and no progress inside a request, and
+is a second binary to sign, ship and stop.
 
 ### 3. Where the app's code lives
 
-- **`app/` in this repository (recommended).** It builds against the library at the same commit, CI tests both together, and one
-  tag releases both, as the area editor does with its `app/`.
-- **A repository of its own.** It would need a pinned nwn-bake and a pinned Moonglow at the same commit (`MOONGLOW.md`), and a
-  second release to keep in step.
+**Decided: `app/` in this repository.** It builds against the library at the same commit, CI tests both together, and one tag
+releases both, as the area editor does with its `app/`. Not chosen: a repository of its own, which would pin nwn-bake and
+Moonglow at the same commit (`MOONGLOW.md`) and need a second release kept in step.
 
 ### 4. The page
 
-**Recommendation: plain JavaScript and a vendored three.js, no build step**, as the area editor's page
+**Decided: plain JavaScript and a vendored three.js, no build step**, as the area editor's page
 ([nwn-landscaper-web](https://github.com/plenarius/nwn-landscaper-web)) is. Its `.glb` viewer and its STYLE.md checks come with
 it.
 
 ### 5. Installers, signing and updates
 
-**Recommendation: copy the area editor's release jobs.** NSIS on Windows (per user), one universal `.dmg` on macOS, an AppImage
-and a `.deb` on Linux, each installed and started in CI. The signing identities are already in this repository's `release`
-environment. The updater needs its own key pair: `TAURI_SIGNING_PRIVATE_KEY` and its password, as secrets in that environment.
-The command's archives stay as they are, beside the installers.
+**Decided: copy the area editor's release jobs.** NSIS on Windows (per user), one universal `.dmg` on macOS, an AppImage and a
+`.deb` on Linux, each installed and started in CI. The signing identities are already in this repository's `release` environment.
+The updater needs its own key pair: `TAURI_SIGNING_PRIVATE_KEY` and its password, made when the release job is written and kept
+as secrets in that environment. The command's archives stay as they are, beside the installers.
 
 ### 6. A browser version
 
-0.7.2 builds for WASI (`wasm32-wasip1`), and area pictures need no GPU, so the atlas and the area screen could run in a browser
-on files the visitor picks. **Recommendation: later**, after the desktop app's first release; it is the "try it" page, not the
-product.
+**Decided: alongside the desktop app from the start** (the recommendation was after the first release). 0.7.2 builds for WASI
+(`wasm32-wasip1`), and area pictures and `.glb` files need no GPU. What follows from it:
+
+- **One page, two engines.** The page asks an engine object for every job. On the desktop it calls the shell (Tauri commands); in
+  the browser it posts to a worker that runs nwn-bake for WASI through a small JavaScript library for the system calls, as the area
+  editor's "try it" page runs its engine.
+- **The visitor's own game.** The browser reads the game folder and the module the visitor picks; nothing of the game is on the
+  server. The cache lives in the site's private browser storage (OPFS).
+- **What runs where.** Open a module, the atlas, an area, changes, 3D, the asset lists and publishing run in both. Characters,
+  scenes and pictures of objects use wgpu, which the WASI build has not got: desktop only until a WebGPU path is designed.
+- **Speed.** The WASI build runs on one thread: the area editor measured its single-threaded native build 1.1 to 2.8 times
+  faster than WASI, and every core 3 times faster again. The browser suits one module a visit, not a 1,338-area batch.
 
 ### 7. What the static site export writes
 
-**Recommendation: the batch layout `area-iso --all` and `area-3d --all` already write**, plus an `index.html` and one page per
-area, so a site built by script and one built by the app are the same files.
+**Decided: the batch layout `area-iso --all` and `area-3d --all` already write**, plus an `index.html` and one page per area, so
+a site built by script and one built by the app are the same files.
 
 ## Engine work
 
@@ -193,17 +209,20 @@ area, so a site built by script and one built by the app are the same files.
 | `module_compare` as a library call that pairs the areas of two sources and their digests | changes | medium |
 | Frames of a turning camera, for a turntable GIF or WebM | characters, scenes | medium |
 | `serve`: an `area_3d` request, for scripts that want the same as the app | scripts | small |
+| A WASI entry point: one job a run, its request on stdin and its answer on stdout, as the area editor's engine does | browser | small |
+| Reading the game folder from a WASI preopen with no install search, and the cache in OPFS | browser | medium |
 
 ## Build order
 
-1. The shell: the window, finding the game, opening a module, the job queue (on the batch's callback).
-2. The atlas and the area screen, with the game point under the pointer and doors as links.
-3. The static site export of maps and area pages. First release, signed, with updates.
+1. The page's engine object with its two sides: the shell (window, finding the game, opening a module) and the WASI worker
+   (entry point, game folder, OPFS cache). The job queue on the batch's callback.
+2. The atlas and the area screen, with the game point under the pointer and doors as links, in both.
+3. The static site export of maps and area pages. First release: the signed app with updates, and the browser page.
 4. Cancelling and progress inside an area (engine).
-5. The 3D screen, then the characters screen.
+5. The 3D screen, then the characters screen (desktop).
 6. The changes screen, after the comparison moves into the library.
-7. The scene composer and the asset browser.
-8. Turntables, then the browser version.
+7. The scene composer (desktop) and the asset browser.
+8. Turntables, then a WebGPU path for the desktop-only screens.
 
 ## Risks
 
@@ -214,9 +233,14 @@ area, so a site built by script and one built by the app are the same files.
 - **macOS.** The area editor's 3D view drew on a virtual Mac only some of the time; a real Mac must confirm the 3D screen.
 - **Characters need wgpu.** Without a GPU the app falls back to Mesa lavapipe as the command does, which is slower for live part
   changes.
+- **Two engines, one page.** Every feature is built and tested twice, native and WASI. CI runs the page's tests against both.
+- **Browser storage.** A browser may clear OPFS under storage pressure, and a large module's cache can run to gigabytes; the page
+  must treat its cache as disposable and say how much it holds.
 
 ## What this design could not check
 
 - No part of the app is built; the screens are a plan, not a prototype.
 - The atlas timings assume the cache behaves as the README measures it on Linux; nothing is measured on Windows or macOS.
 - How the page's 3D viewer runs in each webview is taken from the area editor's prototype, not tested here.
+- Whether nwn-bake's area bake runs whole under WASI with a real install is taken from 0.7.2's WASI work for the area editor;
+  this design has not run an `area-iso` batch in a browser.
