@@ -15,9 +15,10 @@ use mg_gff::Gff;
 use mg_rules::GameData;
 use serde::Deserialize;
 
+use super::character::Character;
 use crate::items::{Items, MissingItem};
 
-/// One thing in a scene. Exactly one of `placeable`, `model`, `creature` and `item` says what it is.
+/// One thing in a scene. Exactly one of `placeable`, `model`, `creature`, `character` and `item` says what it is.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Object {
@@ -27,6 +28,8 @@ pub struct Object {
     pub model: Option<String>,
     /// A creature blueprint (`.utc`, or nwn_gff's `.utc.json`) or a character (`.bic`): dressed in its equipped items.
     pub creature: Option<PathBuf>,
+    /// A character described here instead of in a file: a race, a gender, a phenotype and what it wears ([`Character`]).
+    pub character: Option<Character>,
     /// An item blueprint (`.uti`, or nwn_gff's `.uti.json`), as `item-thumb` draws it.
     pub item: Option<PathBuf>,
     /// Where it stands: its model's origin, in metres (x east, y north, z up).
@@ -68,17 +71,20 @@ pub enum Kind {
     Model(String),
     /// A creature blueprint or character file.
     Creature(PathBuf),
+    /// A character described in the spec.
+    Character(Box<Character>),
     /// An item blueprint file.
     Item(PathBuf),
 }
 
 impl Kind {
-    /// `placeable`, `model`, `creature` or `item`.
+    /// `placeable`, `model`, `creature`, `character` or `item`.
     pub fn name(&self) -> &'static str {
         match self {
             Kind::Placeable(_) => "placeable",
             Kind::Model(_) => "model",
             Kind::Creature(_) => "creature",
+            Kind::Character(_) => "character",
             Kind::Item(_) => "item",
         }
     }
@@ -97,14 +103,17 @@ impl Object {
         if let Some(c) = &self.creature {
             kinds.push(Kind::Creature(c.clone()));
         }
+        if let Some(c) = &self.character {
+            kinds.push(Kind::Character(Box::new(c.clone())));
+        }
         if let Some(i) = &self.item {
             kinds.push(Kind::Item(i.clone()));
         }
         match kinds.len() {
             1 => Ok(kinds.remove(0)),
-            0 => bail!("give one of placeable, model, creature and item"),
+            0 => bail!("give one of placeable, model, creature, character and item"),
             _ => bail!(
-                "give one of placeable, model, creature and item, not {}",
+                "give one of placeable, model, creature, character and item, not {}",
                 kinds.iter().map(Kind::name).collect::<Vec<_>>().join(" and ")
             ),
         }
@@ -115,6 +124,9 @@ impl Object {
         let kind = self.kind()?;
         if let Kind::Model(m) = &kind {
             ensure!(!m.is_empty() && m.len() <= mg_core::ResRef::MAX_LEN, "model {m:?}: a resref is 1 to 16 characters");
+        }
+        if let Kind::Character(c) = &kind {
+            c.check()?;
         }
         ensure!(self.position.iter().all(|v| v.is_finite()), "position is three numbers");
         ensure!(self.facing.is_finite(), "facing is degrees");
@@ -129,6 +141,7 @@ impl Object {
             Ok(Kind::Placeable(r)) => format!("placeable {r}"),
             Ok(Kind::Model(m)) => format!("model {m}"),
             Ok(Kind::Creature(p)) => format!("creature {}", p.display()),
+            Ok(Kind::Character(c)) => format!("character {}", c.describe()),
             Ok(Kind::Item(p)) => format!("item {}", p.display()),
             Err(_) => "no kind".into(),
         }
@@ -169,6 +182,7 @@ pub(crate) fn prepare(game: &GameData, o: &Object, items: &Items) -> Result<Prep
             let (preview, missing) = crate::creature::dressed(game, &read(p)?, items)?;
             (preview, missing, Some("pause1"))
         }
+        Kind::Character(c) => (mg_preview::creature(game, &c.to_utc(game)?, &|_| None)?, Vec::new(), Some("pause1")),
         Kind::Item(p) => (mg_preview::item(game, &read(p)?.root)?, Vec::new(), Some("pause1")),
     };
     for (old, new) in &o.textures {
@@ -198,7 +212,7 @@ pub struct Part {
 /// What an object is drawn as, without drawing it: [`parts`] gives one for each object.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Parts {
-    /// `placeable`, `model`, `creature` or `item`.
+    /// `placeable`, `model`, `creature`, `character` or `item`.
     pub kind: &'static str,
     /// The animation it is drawn in.
     pub anim: String,

@@ -159,7 +159,7 @@
     "object": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One thing in the scene. Exactly one of placeable, model, creature and item.",
+      "description": "One thing in the scene. Exactly one of placeable, model, creature, character and item.",
       "properties": {
         "placeable": {
           "type": "integer",
@@ -175,6 +175,9 @@
         "creature": {
           "type": "string",
           "description": "A creature blueprint (.utc, .utc.json) or character (.bic)."
+        },
+        "character": {
+          "$ref": "#/$defs/character"
         },
         "item": {
           "type": "string",
@@ -240,6 +243,11 @@
         },
         {
           "required": [
+            "character"
+          ]
+        },
+        {
+          "required": [
             "item"
           ]
         }
@@ -262,6 +270,16 @@
           "type": "number",
           "default": -90,
           "description": "The camera's side of the target, degrees counter-clockwise from east."
+        },
+        "view": {
+          "enum": [
+            "front",
+            "back",
+            "left",
+            "right",
+            "side"
+          ],
+          "description": "The side of the first object the camera is on, by its facing, in place of yaw; side is right, from which it faces the picture's right. Not with position."
         },
         "pitch": {
           "type": "number",
@@ -294,6 +312,218 @@
         "scale": [
           "orthographic"
         ]
+      },
+      "not": {
+        "required": [
+          "view",
+          "position"
+        ]
+      }
+    },
+    "character": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A character described here: a race, a gender, a phenotype and what it wears. Every body part left out is the race's first, the head included.",
+      "properties": {
+        "race": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "[0-9A-Za-z]"
+            }
+          ],
+          "description": "A racialtypes.2da row, by number or label (human, elf, halfelf); human when left out. Its Appearance is the body."
+        },
+        "appearance": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "An appearance.2da row, for a body other than the race's."
+        },
+        "gender": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            {
+              "enum": [
+                "male",
+                "female",
+                "m",
+                "f",
+                "Male",
+                "Female",
+                "M",
+                "F"
+              ]
+            }
+          ],
+          "description": "male (the default) or female, or a gender.2da row."
+        },
+        "phenotype": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "default": 0,
+          "description": "A phenotype.2da row: 0 normal, 2 large, 3 and 5 mounted."
+        },
+        "head": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 1,
+          "description": "The head's number; 0 is none."
+        },
+        "body": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "rfoot",
+              "lfoot",
+              "rshin",
+              "lshin",
+              "lthigh",
+              "rthigh",
+              "pelvis",
+              "torso",
+              "belt",
+              "neck",
+              "rfarm",
+              "lfarm",
+              "rbicep",
+              "lbicep",
+              "rshoul",
+              "lshoul",
+              "rhand",
+              "lhand",
+              "footr",
+              "footl",
+              "shinr",
+              "shinl",
+              "legl",
+              "legr",
+              "pelvis",
+              "chest",
+              "belt",
+              "neck",
+              "forer",
+              "forel",
+              "bicepr",
+              "bicepl",
+              "shor",
+              "shol",
+              "handr",
+              "handl"
+            ]
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "description": "Body parts other than the first, by part: {\"torso\": 2}. The belt and the shoulders are 0, the rest 1, when left out."
+        },
+        "armour": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "rfoot",
+              "lfoot",
+              "rshin",
+              "lshin",
+              "lthigh",
+              "rthigh",
+              "pelvis",
+              "torso",
+              "belt",
+              "neck",
+              "rfarm",
+              "lfarm",
+              "rbicep",
+              "lbicep",
+              "rshoul",
+              "lshoul",
+              "rhand",
+              "lhand",
+              "footr",
+              "footl",
+              "shinr",
+              "shinl",
+              "legl",
+              "legr",
+              "pelvis",
+              "chest",
+              "belt",
+              "neck",
+              "forer",
+              "forel",
+              "bicepr",
+              "bicepl",
+              "shor",
+              "shol",
+              "handr",
+              "handl",
+              "robe"
+            ]
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "description": "An armour's parts, by part, robe among them. A part of 0 or 1 shows the body's."
+        },
+        "robe": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "A parts_robe.2da row (the same as armour's robe)."
+        },
+        "cloak": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "A cloakmodel.2da row."
+        },
+        "tail": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "A tailmodel.2da row: a tail, or a horse under a rider of a mounted phenotype."
+        },
+        "wings": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "A wingmodel.2da row."
+        },
+        "colours": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "skin",
+              "hair",
+              "tattoo1",
+              "tattoo2",
+              "cloth1",
+              "cloth2",
+              "leather1",
+              "leather2",
+              "metal1",
+              "metal2"
+            ]
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "description": "PLT colours by layer: skin, hair and tattoos on the body; cloth, leather and metal on the armour and the cloak."
+        }
       }
     }
   }

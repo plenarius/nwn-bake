@@ -43,11 +43,24 @@ pub struct CameraSpec {
     pub orthographic: bool,
     /// Orthographic only: pixels a metre. Left out, as large as shows everything drawn.
     pub scale: Option<f32>,
+    /// `front`, `back`, `left`, `right` or `side` (`right`): the side of the first object the camera is on, by its facing, in
+    /// place of `yaw`. From `right` it faces the picture's right.
+    pub view: Option<String>,
 }
 
 impl Default for CameraSpec {
     fn default() -> Self {
-        CameraSpec { target: None, position: None, yaw: -90.0, pitch: 30.0, distance: None, fov: 40.0, orthographic: false, scale: None }
+        CameraSpec {
+            target: None,
+            position: None,
+            yaw: -90.0,
+            pitch: 30.0,
+            distance: None,
+            fov: 40.0,
+            orthographic: false,
+            scale: None,
+            view: None,
+        }
     }
 }
 
@@ -62,10 +75,38 @@ impl CameraSpec {
         ensure!(self.distance.is_none_or(|d| d.is_finite() && d > 0.0), "camera: distance is more than 0");
         ensure!(self.scale.is_none_or(|s| s.is_finite() && s > 0.0), "camera: scale is pixels a metre, more than 0");
         ensure!(self.scale.is_none() || self.orthographic, "camera: scale is for an orthographic picture");
+        if let Some(v) = &self.view {
+            ensure!(view_turn(v).is_some(), "camera: view {v:?} is front, back, left, right or side");
+            ensure!(self.position.is_none(), "camera: view is for a camera round its target, not at a position");
+        }
         if let (Some(p), Some(t)) = (self.position, self.target) {
             ensure!(Vec3::from_array(p).distance(Vec3::from_array(t)) > 1e-3, "camera: the position is the target");
         }
         Ok(())
+    }
+}
+
+/// The turn from an object's facing to a camera on its `view` side, in degrees.
+fn view_turn(view: &str) -> Option<f32> {
+    match view.trim().to_ascii_lowercase().as_str() {
+        "front" => Some(0.0),
+        "back" => Some(180.0),
+        "left" => Some(90.0),
+        "right" | "side" => Some(-90.0),
+        _ => None,
+    }
+}
+
+impl CameraSpec {
+    /// This camera with its `view` made a `yaw`, round an object facing `facing` (degrees, as the game's `GetFacing`; south when
+    /// there is no object).
+    pub fn turned(&self, facing: Option<f32>) -> CameraSpec {
+        let mut c = self.clone();
+        if let Some(turn) = c.view.as_deref().and_then(view_turn) {
+            c.yaw = facing.unwrap_or(270.0) + turn;
+            c.view = None;
+        }
+        c
     }
 }
 
@@ -263,5 +304,22 @@ mod tests {
         assert!(Vec3::from_array(view.framing.target).distance(Vec3::new(0.0, -6.0, 0.0)) < 1e-5, "four metres along the view");
         assert!(CameraSpec { position: Some([1.0; 3]), target: Some([1.0; 3]), ..Default::default() }.check().is_err());
         assert!(CameraSpec { scale: Some(2.0), ..Default::default() }.check().is_err(), "a scale needs orthographic");
+    }
+
+    #[test]
+    fn a_view_is_a_side_of_the_first_object() {
+        let view = |v: &str, facing| CameraSpec { view: Some(v.into()), ..Default::default() }.turned(facing).yaw;
+        // Facing south (the default), the front is the default camera's side.
+        assert_eq!(view("front", Some(270.0)), CameraSpec::default().yaw + 360.0);
+        assert_eq!(view("back", None), 450.0, "no object: as one facing south");
+        assert_eq!(view("side", Some(0.0)), -90.0, "facing east, its right is south");
+        assert_eq!(view("Left", Some(90.0)), 180.0);
+        // From the right, its front is the picture's right.
+        let c = CameraSpec { view: Some("right".into()), pitch: 0.0, ..Default::default() }.turned(Some(270.0));
+        let front = Vec3::new(0.0, -1.0, 0.0);
+        let p = solve(&c, &[front, -front, Vec3::Z], 100, 100).unwrap().project(front, 100, 100).unwrap();
+        assert!(p[0] > 50.0, "{p:?}");
+        assert!(CameraSpec { view: Some("top".into()), ..Default::default() }.check().is_err());
+        assert!(CameraSpec { view: Some("back".into()), position: Some([0.0; 3]), ..Default::default() }.check().is_err());
     }
 }

@@ -4,6 +4,14 @@ All notable changes to nwn-bake. Versions follow [Semantic Versioning](https://s
 change the library's API. The area manifest has its own version (`docs/area-iso.md`), and the cache keys hold the pictures'
 version (`PICTURES_VERSION`), which changes whenever a picture would.
 
+## Unreleased
+
+- **`scene`: a character described in the spec.** A `character` object is a race, a gender, a phenotype and what it wears (a
+  cloak, a robe, armour parts and colours, a tail or a horse, wings), with no `.utc`: every body part left out is the race's first,
+  the head included. Pictures of armour, cloaks and mounts needed a test creature built by hand each time, and one built with head
+  0 drew every rider without a head. `camera.view` (`front`, `back`, `left`, `right`, `side`) puts the camera at a side of the
+  first object, by its facing. Pictures of the other objects are unchanged.
+
 ## 0.7.2 (2026-11-29)
 
 - **Builds for WASI.** The texture decoding and encoding of scenes and area bakes, and the views of `area-iso`, run in turn when

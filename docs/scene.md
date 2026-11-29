@@ -41,6 +41,8 @@ checked before the game is opened.
   - `placeable`: a row of `placeables.2da`, drawn as a placed placeable shows it (its idle animation and its particles);
   - `model`: a model by resref, on its own;
   - `creature`: a creature blueprint (`.utc`, or nwn_gff's `.utc.json`) or a character (`.bic`), dressed in what it wears;
+  - `character`: a character described in the spec, with no file: a race, a gender, a phenotype, a cloak, a robe, armour parts
+    and a horse ([Characters](#characters));
   - `item`: an item blueprint (`.uti` or `.uti.json`), as `item-thumb` draws it.
 
   And for each:
@@ -57,6 +59,8 @@ checked before the game is opened.
   - `position`: where the camera is. With `target`, the camera looks from here at the target. Without, it looks from here along
     `yaw` and `pitch`, at a target `distance` (10) metres away;
   - `yaw`: the camera's side of the target, degrees counter-clockwise from east (-90: from the south, looking north);
+  - `view`: `front`, `back`, `left`, `right` or `side` (the same as `right`): the side of the first object the camera is on, by
+    that object's facing, in place of `yaw`. From the right, the object faces the picture's right. Not with `position`;
   - `pitch`: the camera's height above the horizon, -89.9 to 89.9 (30, as `area-iso`'s corner views). 89.9 looks straight
     down; with a yaw of -90, north is up;
   - `distance`: metres from the target (as near as shows everything drawn, with 2.5% to spare a side);
@@ -89,6 +93,41 @@ counts.
 The renderer clears to a colour. A transparent picture is drawn twice, on black and on white, and each pixel's alpha is how little
 of the white shows through; its colour is the one on black over its alpha. It takes twice as long.
 
+## Characters
+
+A picture of an armour, a cloak, a robe, a backpack or a mount needs someone to wear it. `character` describes one in the spec
+instead of in a `.utc` built for the purpose:
+
+```json
+{
+  "width": 900, "height": 900,
+  "objects": [{"character": {"race": "elf", "gender": "female", "phenotype": 3, "cloak": 1, "tail": 16}, "anim": "run", "t": 0.3}],
+  "camera": {"view": "side", "pitch": 12}
+}
+```
+
+- `race`: a `racialtypes.2da` row, by number or by its `Label` (any case: `"human"`, `"halfelf"`); its `Appearance` is the body.
+  Human when left out. `appearance`: an `appearance.2da` row instead of the race's.
+- `gender`: `"male"` (the default) or `"female"`, or a `gender.2da` row.
+- `phenotype`: a `phenotype.2da` row (0): 0 normal, 2 large, 3 and 5 mounted. A part the phenotype has no model of is its
+  `DefaultPhenoType`'s, as the game finds it: a rider's head is phenotype 0's.
+- `head`: the head's number (1). 0 is no head.
+- `body`: body parts other than the first, by part (`{"torso": 2}`). Every part left out is 1, but the belt and the shoulders,
+  which a bare body has none of (0), as the toolset makes a new creature. A part is named as in the toolset's fields (`torso`,
+  `lshin`, `rfarm`, `lshoul`, ...) or as in its models (`chest`, `shinl`, `forer`, `shol`, ...).
+- `armour`: an armour's parts by the same names, `robe` among them (`{"torso": 5, "lshoul": 3, "robe": 4}`). A part of 0 or 1
+  shows the body's, as in the game. The character is given the armour proficiency the armour needs, so it is not taken off.
+- `robe`: a `parts_robe.2da` row (the same as `armour`'s `robe`); `cloak`: a `cloakmodel.2da` row; `wings`: a `wingmodel.2da`
+  row.
+- `tail`: a `tailmodel.2da` row. The game's horses are tails (`c_horse1a`, row 16 in the game's table) under a rider of a mounted
+  phenotype.
+- `colours`: PLT colours by layer: `skin`, `hair`, `tattoo1`, `tattoo2` on the body; `cloth1`, `cloth2`, `leather1`, `leather2`,
+  `metal1`, `metal2` on the armour and the cloak (0 when left out).
+
+The object's `anim` and `t` pose it, as a creature's (`pause1`); the horse moves with its rider (`run`, `walk`). The game's own
+mounted cloaks (`pmh3_cloak_001` and the like) are empty models, so a rider wears no cloak without a hak that has them: give the
+user folder with the haks (`--user`).
+
 ## Equipped items
 
 A creature blueprint names the items it wears by resref. They are looked up as for `thumb`: in the folder `--items` names first
@@ -117,8 +156,9 @@ nowhere is left off the creature, with a warning on stderr that names the object
 - `bounds`: the box round everything drawn, lowest corner then highest.
 - `points`: each point's pixel position from the picture's top-left corner, in the spec's order; `null` for a point behind the
   camera.
-- `objects`: one for each object, in the spec's order: its kind, its box, the models it names that the game does not have or
-  cannot read (`name`, or `name: why`), and the equipped items not found (`{"slot", "resref"}`, as `serve` gives them).
+- `objects`: one for each object, in the spec's order: its kind (`placeable`, `model`, `creature`, `character` or `item`), its
+  box, the models it names that the game does not have or cannot read (`name`, or `name: why`), and the equipped items not found
+  (`{"slot", "resref"}`, as `serve` gives them).
 
 ## In `serve`
 

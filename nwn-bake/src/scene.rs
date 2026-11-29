@@ -11,6 +11,7 @@
 //! for a while first. Coordinates are the game's: metres, x east, y north, z up.
 
 mod camera;
+mod character;
 mod objects;
 mod picture;
 
@@ -22,6 +23,7 @@ use mg_rules::GameData;
 use serde::{Deserialize, Serialize};
 
 pub use camera::{CameraSpec, Framing};
+pub use character::{Character, Row};
 pub use objects::{Kind, Object, Part, Parts, parts};
 pub use picture::{Axes, Line};
 
@@ -69,7 +71,7 @@ pub struct Spec {
 /// What a drawn object left out, and where it was.
 #[derive(Clone, Debug, Serialize)]
 pub struct ObjectReport {
-    /// What it is: `placeable`, `model`, `creature` or `item`.
+    /// What it is: `placeable`, `model`, `creature`, `character` or `item`.
     pub kind: &'static str,
     /// The box round it as drawn, in the game's coordinates: lowest corner, then highest.
     pub bounds: [[f32; 3]; 2],
@@ -189,7 +191,7 @@ pub fn render(game: &GameData, gpu: &Gpu, spec: &Spec, items: &Items, out: &Path
     let lines = picture::lines(&spec.lines, &spec.axes);
     frame.extend(lines.iter().flat_map(|l| [l.from, l.to]));
     let (lo, hi) = round(&frame);
-    let view = camera::solve(&spec.camera, &frame, width, height)?;
+    let view = camera::solve(&spec.camera.turned(spec.objects.first().map(|o| o.facing)), &frame, width, height)?;
     let mut instances = Vec::new();
     let mut particles = Vec::new();
     for (composed, anim, t, m, kind) in &placed {
