@@ -1,7 +1,7 @@
-# Design: nwn-bake as a desktop app
+# Design: NWN Bake, nwn-bake as a desktop app
 
-Status: design, not built. Revision 1, written 2026-11-29 for the maintainer's review before any code. The questions under
-[Questions to settle](#questions-to-settle) each carry a recommendation and are not decided yet.
+Status: design, not built. Revision 2, 2026-11-29: written for the maintainer's review before any code. Question 1 (the name) is
+decided; the other [questions to settle](#questions-to-settle) each carry a recommendation and are open.
 
 A signed desktop app that opens a module and shows it: every area as a picture and in 3D, every character, item and placeable,
 and what changed between two versions. It turns any of them into files for a website. It is built on the `nwn-bake` library, so
@@ -9,7 +9,7 @@ it draws what the command draws, the same way, and every screen can show the com
 
 Words used here:
 
-- **The app:** this design. "nwn-bake Studio" is a working name (question 1).
+- **NWN Bake:** the app (question 1). `nwn-bake` stays the name of the command and the library.
 - **Shell:** the app's own program. It opens the window and calls the library.
 - **Webview:** the system's browser engine the window draws its pages with: WebView2 on Windows, WKWebView on macOS, WebKitGTK
   on Linux.
@@ -142,7 +142,8 @@ has today, and they make the app the place a builder keeps open while working. S
 
 ### 1. The app's name
 
-The download and the window carry it. **Recommendation: "nwn-bake Studio"**, so a search for the command finds the app.
+The download and the window carry it. **Decided (2026-11-29): "NWN Bake"**, as the area editor's app is "NWN Landscaper", so the
+two read as a family and a search for the command finds the app.
 
 ### 2. How the app runs the engine
 
