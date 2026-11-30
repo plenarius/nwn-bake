@@ -53,7 +53,7 @@ fn a_moved_placeable_and_a_swapped_tile_are_found_where_they_are() {
     let a = ModuleSource::open(&fa.module_mod()).unwrap();
     let b = ModuleSource::open(&changed_module(&fb)).unwrap();
     let seen = std::sync::Mutex::new(Vec::new());
-    let o = compare::Options { objects: true, jobs: 3 };
+    let o = compare::Options { objects: true, jobs: 3, ..Default::default() };
     let done = |r: &compare::AreaChange| seen.lock().unwrap().push(r.area.clone());
     let results = compare::compare(Side { source: &a, game: &ga }, Side { source: &b, game: &gb }, &o, &done).unwrap();
     assert_eq!(seen.lock().unwrap().len(), results.len(), "called once per area");
@@ -122,7 +122,7 @@ fn a_hak_left_out_is_found_by_the_scene() {
     })
     .unwrap();
     let a = ModuleSource::open(&f.module_mod()).unwrap();
-    let o = compare::Options { objects: true, jobs: 2 };
+    let o = compare::Options { objects: true, jobs: 2, ..Default::default() };
     let results = compare::compare(Side { source: &a, game: &ga }, Side { source: &a, game: &gb }, &o, &|_| {}).unwrap();
     assert!(results.iter().all(|r| r.by == Some(By::Scene)), "the games differ: every scene is built");
     let changed: Vec<&str> = results.iter().filter(|r| r.status == Status::Changed).map(|r| r.area.as_str()).collect();
@@ -134,5 +134,42 @@ fn a_hak_left_out_is_found_by_the_scene() {
     let r = mark.changes[0].rect;
     assert!(r[0] <= x && x <= r[2] && r[1] <= y && y <= r[3], "the marker at {x},{y} is in {r:?}");
     assert_eq!(mark.regions.len(), 1);
+    let _ = std::fs::remove_dir_all(&f.base);
+}
+
+#[test]
+fn a_move_under_the_tolerance_is_rounding_noise() {
+    // fx_main's box moved a hundredth of a millimetre east, as a toolset saving it again can: unchanged, one move ignored. With
+    // no tolerance it is a move.
+    let f = fixture::write(&fixture::dir("compare-noise"));
+    let g = open(&f);
+    let mut erf = mg_erf::ErfWriter::new(*b"MOD ");
+    for (name, t, mut gff) in fixture::module_files() {
+        if name == "fx_main" && t == ResType::GIT {
+            let Some(Value::List(list)) = gff.root.get_mut("Placeable List") else { panic!("no placeables") };
+            list[0].set("X", Value::Float(12.000_01));
+        }
+        erf.add(ResRef::from_str(&name).unwrap(), t, gff.to_bytes().unwrap()).unwrap();
+    }
+    let path = f.base.join("noise.mod");
+    std::fs::write(&path, erf.to_bytes().unwrap()).unwrap();
+    let (a, b) = (ModuleSource::open(&f.module_mod()).unwrap(), ModuleSource::open(&path).unwrap());
+    let run = |tolerance_m: f32| {
+        let o = compare::Options { jobs: 2, tolerance_m, ..Default::default() };
+        let results = compare::compare(Side { source: &a, game: &g }, Side { source: &b, game: &g }, &o, &|_| {}).unwrap();
+        results.into_iter().find(|r| r.area == "fx_main").unwrap()
+    };
+    let main = run(compare::TOLERANCE_M);
+    assert_eq!((main.status, main.by, main.ignored), (Status::Unchanged, Some(By::Scene), 1), "{main:#?}");
+    assert!(main.changes.is_empty() && main.regions.is_empty());
+    assert_ne!(main.digest_a, main.digest_b, "the scenes differ, by the noise only");
+    let exact = run(0.0);
+    assert_eq!((exact.status, exact.ignored), (Status::Changed, 0));
+    assert_eq!(exact.changes.iter().map(|c| (c.subject, c.what)).collect::<Vec<_>>(), [(Subject::Placeable, What::Moved)]);
+    // A cancelled comparison starts no area.
+    let cancel = nwn_bake::control::Cancel::new();
+    cancel.cancel();
+    let o = compare::Options { cancel: Some(cancel), ..Default::default() };
+    assert!(compare::compare(Side { source: &a, game: &g }, Side { source: &b, game: &g }, &o, &|_| {}).unwrap().is_empty());
     let _ = std::fs::remove_dir_all(&f.base);
 }

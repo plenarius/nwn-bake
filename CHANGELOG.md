@@ -46,6 +46,12 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
   file the time 0). `scripts/pack-browser.sh` packs the page for any static host, and CI keeps it as an artifact. `serve` and
   `wasi-request` gain `module_info` (what the first screen shows, which the desktop now reads through the same library call) and
   `site` (the published pages); `wasi-request` takes an array of requests too, and `area_iso` answers its `seconds`.
+- **NWN Bake: the changes screen.** Two modules, two commits of a git repository (each written into the app's cache with `git
+  archive`) or one module with two hak folders, compared as a job in the queue with cancel. Changed areas first, with a slider
+  between the old and new picture and close-ups of each changed region with moved objects ringed, each side drawn on its own game
+  and haks; "Save comparison" makes one PNG of the close-ups side by side with a caption. `compare` now ignores rounding noise:
+  an object moved by less than `--tolerance` (1 mm by default) is not a change, and an area with only such moves is unchanged,
+  with `ignored` in its line. `compare::Options` takes a cancel flag.
 - **The browser build: `nwn-bake wasi-request`.** One request (as `serve` takes them) a run, from a file or stdin, its answer to a
   file or stdout, for NWN Bake's page to run in a Worker on the visitor's own game folder. `scripts/build-wasm.sh` builds it for
   WASI without the `creature` feature, and CI keeps `nwn-bake.wasm`. Under WASI the game is only where `--root` says (no install

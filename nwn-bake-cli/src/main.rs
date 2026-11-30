@@ -571,8 +571,19 @@ struct CompareArgs {
     /// Areas compared at once [default: NWN_BAKE_JOBS, then half the cores]
     #[arg(long, value_name = "N", value_parser = parse_jobs)]
     jobs: Option<usize>,
+    /// An object moved by less than this many metres (its place and every corner) has not moved: rounding noise; 0 counts every
+    /// move
+    #[arg(long, value_name = "METRES", default_value_t = nwn_bake::compare::TOLERANCE_M, value_parser = parse_tolerance)]
+    tolerance: f32,
     #[command(flatten)]
     game: GameArgs,
+}
+
+fn parse_tolerance(v: &str) -> Result<f32, String> {
+    match v.parse::<f32>() {
+        Ok(t) if t.is_finite() && t >= 0.0 => Ok(t),
+        _ => Err("a distance in metres, 0 or more".into()),
+    }
 }
 
 #[cfg(feature = "creature")]
@@ -1657,7 +1668,7 @@ fn compare(a: &CompareArgs) -> Result<usize> {
         }
     };
     let side_b = Side { source: &source_b, game: game_b.as_ref().unwrap_or(&game_a) };
-    let o = compare::Options { objects: a.objects, jobs };
+    let o = compare::Options { objects: a.objects, jobs, tolerance_m: a.tolerance, cancel: None };
     let results = compare::compare(Side { source: &source_a, game: &game_a }, side_b, &o, &report)?;
     let mut counts = std::collections::BTreeMap::new();
     let mut stdout = std::io::stdout().lock();

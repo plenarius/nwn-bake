@@ -35,6 +35,11 @@ fn main() {
         "scene_load",
         "scene_batch",
         "scene_batch_cancel",
+        "git_refs",
+        "start_compare",
+        "comparison",
+        "compare_pictures",
+        "save_png",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("tauri's build step");
 }

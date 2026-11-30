@@ -20,6 +20,11 @@
     "allow-character-open",
     "allow-character-edit",
     "allow-character-picture",
-    "allow-character-save"
+    "allow-character-save",
+    "allow-git-refs",
+    "allow-start-compare",
+    "allow-comparison",
+    "allow-compare-pictures",
+    "allow-save-png"
   ]
 }

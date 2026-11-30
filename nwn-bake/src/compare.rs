@@ -21,6 +21,10 @@
 //!
 //! Each change's rectangle is the ground its triangles cover (on both sides), clamped to the area. [`AreaChange::regions`] joins
 //! the rectangles that overlap, a margin around each, into the close-ups to draw.
+//!
+//! **Rounding noise:** an object whose place and every drawn corner moved by less than [`Options::tolerance_m`] (1 mm by default)
+//! is not a change; a toolset that saves a position again can move it by a hundredth of a millimetre. It is counted in
+//! [`AreaChange::ignored`], and an area whose only differences are such moves is unchanged.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -33,6 +37,7 @@ use sha2::{Digest, Sha256};
 
 use crate::area::floor::TILE;
 use crate::area::{Part, Scene, SceneOptions, scene};
+use crate::control::Cancel;
 use crate::game::Game;
 use crate::iso::batch::FileDigests;
 use crate::iso::region::Region;
@@ -41,6 +46,9 @@ use crate::sync::Recover;
 
 /// The margin, in metres, [`AreaChange::regions`] leaves around each change before joining them.
 pub const MARGIN: f32 = 4.0;
+
+/// [`Options::tolerance_m`]'s default: an object moved by less than a millimetre has not moved.
+pub const TOLERANCE_M: f32 = 0.001;
 
 /// One side of a comparison: a module and the game opened with its haks.
 #[derive(Clone, Copy)]
@@ -58,11 +66,16 @@ pub struct Options {
     pub objects: bool,
     /// How many areas are compared at once (at least 1).
     pub jobs: usize,
+    /// An object whose place and every drawn corner moved by less than this, in metres, has not moved (rounding noise); 0 counts
+    /// every move.
+    pub tolerance_m: f32,
+    /// When set, no area is started after it is: the areas not started are left out of the results.
+    pub cancel: Option<Cancel>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { objects: true, jobs: 4 }
+        Options { objects: true, jobs: 4, tolerance_m: TOLERANCE_M, cancel: None }
     }
 }
 
@@ -181,6 +194,9 @@ pub struct AreaChange {
     pub regions: Vec<[f32; 4]>,
     /// Why a failed area failed.
     pub error: Option<String>,
+    /// How many objects moved by less than [`Options::tolerance_m`] and are not counted as changes. An unchanged area with
+    /// some has digests that differ only by them.
+    pub ignored: usize,
     /// How long it took, in seconds.
     pub seconds: f64,
 }
@@ -204,10 +220,13 @@ pub fn compare(a: Side<'_>, b: Side<'_>, o: &Options, done: &(dyn Fn(&AreaChange
         for _ in 0..o.jobs.max(1) {
             s.spawn(|| {
                 loop {
+                    if o.cancel.as_ref().is_some_and(Cancel::is_cancelled) {
+                        break;
+                    }
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some((resref, has_a, has_b)) = work.get(i) else { break };
                     let started = Instant::now();
-                    let r = crate::sync::caught(|| one(a, b, resref, *has_a, *has_b, same_game, &scene_o))
+                    let r = crate::sync::caught(|| one(a, b, resref, *has_a, *has_b, same_game, &scene_o, o.tolerance_m))
                         .and_then(|r| r)
                         .unwrap_or_else(|e| failed(resref, format!("{e:#}")));
                     let mut r = r;
@@ -232,6 +251,7 @@ fn failed(resref: &str, error: String) -> AreaChange {
         changes: Vec::new(),
         regions: Vec::new(),
         error: Some(error),
+        ignored: 0,
         seconds: 0.0,
     }
 }
@@ -264,7 +284,17 @@ fn same_files(a: &Game, b: &Game) -> bool {
 }
 
 /// One area, compared.
-fn one(a: Side<'_>, b: Side<'_>, resref: &str, has_a: bool, has_b: bool, same_game: bool, o: &SceneOptions) -> Result<AreaChange> {
+#[expect(clippy::too_many_arguments, reason = "one call site, each argument a plain part of the work")]
+fn one(
+    a: Side<'_>,
+    b: Side<'_>,
+    resref: &str,
+    has_a: bool,
+    has_b: bool,
+    same_game: bool,
+    o: &SceneOptions,
+    tolerance: f32,
+) -> Result<AreaChange> {
     let read = |s: Side<'_>, has: bool| -> Result<Option<AreaFiles>> { has.then(|| s.source.area(resref)).transpose() };
     let (fa, fb) = (read(a, has_a).context("A")?, read(b, has_b).context("B")?);
     let size = |f: &Option<AreaFiles>| f.as_ref().and_then(|f| crate::area::size_of(f).ok());
@@ -278,6 +308,7 @@ fn one(a: Side<'_>, b: Side<'_>, resref: &str, has_a: bool, has_b: bool, same_ga
         changes: Vec::new(),
         regions: Vec::new(),
         error: None,
+        ignored: 0,
         seconds: 0.0,
     };
     let (fa, fb) = match (fa, fb) {
@@ -308,9 +339,13 @@ fn one(a: Side<'_>, b: Side<'_>, resref: &str, has_a: bool, has_b: bool, same_ga
     r.digest_a = Some(da);
     r.digest_b = Some(db);
     if differ {
-        r.status = Status::Changed;
-        r.changes = changes(&fa, &fb, &sa, &sb);
-        r.regions = regions(&r.changes, sb.size());
+        let (changes, ignored) = changes(&fa, &fb, &sa, &sb, tolerance);
+        r.ignored = ignored;
+        if !changes.is_empty() {
+            r.status = Status::Changed;
+            r.regions = regions(&changes, sb.size());
+            r.changes = changes;
+        }
     }
     Ok(r)
 }
@@ -377,7 +412,23 @@ impl Bounds {
 /// pixels) and the ground they cover. Water goes to the tile its middle is on.
 struct Parts {
     tiles: Vec<(Sha256, Bounds)>,
-    objects: BTreeMap<(bool, u32), (Sha256, Bounds)>,
+    objects: BTreeMap<(bool, u32), Drawn>,
+}
+
+/// What an object draws: the hash of its triangles, the ground they cover, and for the rounding check its corners apart from the
+/// rest (a hash of the texture coordinates, textures and chasm flags; the corners themselves).
+#[derive(Clone, Default)]
+struct Drawn {
+    hash: Sha256,
+    bounds: Bounds,
+    rest: Sha256,
+    corners: Vec<f32>,
+}
+
+impl Default for Bounds {
+    fn default() -> Self {
+        Bounds::EMPTY
+    }
 }
 
 fn parts(s: &Scene) -> Parts {
@@ -401,17 +452,30 @@ fn parts(s: &Scene) -> Parts {
     let mut p = Parts { tiles: vec![(Sha256::new(), Bounds::EMPTY); w * rows], objects: BTreeMap::new() };
     let floats = |h: &mut Sha256, v: &[f32]| v.iter().for_each(|x| h.update(x.to_bits().to_le_bytes()));
     for t in &s.triangles {
-        let entry = match t.part {
-            Part::Tile(i) => p.tiles.get_mut(i as usize),
-            Part::Placeable(i) => Some(p.objects.entry((false, i)).or_insert_with(|| (Sha256::new(), Bounds::EMPTY))),
-            Part::Door(i) => Some(p.objects.entry((true, i)).or_insert_with(|| (Sha256::new(), Bounds::EMPTY))),
+        let texture = textures.get(t.texture as usize).copied().unwrap_or_default();
+        let object = match t.part {
+            Part::Tile(i) => {
+                let Some((h, b)) = p.tiles.get_mut(i as usize) else { continue };
+                floats(h, t.p.as_flattened());
+                floats(h, t.uv.as_flattened());
+                h.update(texture);
+                h.update([u8::from(t.chasm)]);
+                t.p.iter().for_each(|v| b.add(v[0], v[1]));
+                continue;
+            }
+            Part::Placeable(i) => (false, i),
+            Part::Door(i) => (true, i),
         };
-        let Some((h, b)) = entry else { continue };
-        floats(h, t.p.as_flattened());
-        floats(h, t.uv.as_flattened());
-        h.update(textures.get(t.texture as usize).copied().unwrap_or_default());
-        h.update([u8::from(t.chasm)]);
-        t.p.iter().for_each(|v| b.add(v[0], v[1]));
+        let d = p.objects.entry(object).or_default();
+        floats(&mut d.hash, t.p.as_flattened());
+        floats(&mut d.hash, t.uv.as_flattened());
+        d.hash.update(texture);
+        d.hash.update([u8::from(t.chasm)]);
+        t.p.iter().for_each(|v| d.bounds.add(v[0], v[1]));
+        floats(&mut d.rest, t.uv.as_flattened());
+        d.rest.update(texture);
+        d.rest.update([u8::from(t.chasm)]);
+        d.corners.extend_from_slice(t.p.as_flattened());
     }
     for t in &s.water {
         let (x, y) = ((t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0);
@@ -437,6 +501,21 @@ struct Object {
     placed: Placed,
     /// What it draws (None when it draws nothing).
     drawn: Option<([u8; 32], Bounds)>,
+    /// What it draws apart from its corners, and its corners (None when it draws nothing).
+    shape: Option<([u8; 32], Vec<f32>)>,
+}
+
+impl Object {
+    /// Whether `o` is this object moved by less than `tolerance` metres: its place and every corner it draws.
+    fn near(&self, o: &Object, tolerance: f32) -> bool {
+        let close = |a: &[f32], b: &[f32]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() < tolerance);
+        let same_shape = match (&self.shape, &o.shape) {
+            (Some((ra, ca)), Some((rb, cb))) => ra == rb && close(ca, cb),
+            (None, None) => true,
+            _ => false,
+        };
+        tolerance > 0.0 && close(&self.placed.at, &o.placed.at) && same_shape
+    }
 }
 
 fn objects(f: &AreaFiles, p: &Parts) -> Vec<Object> {
@@ -445,7 +524,9 @@ fn objects(f: &AreaFiles, p: &Parts) -> Vec<Object> {
     for (list, door) in [("Placeable List", false), ("Door List", true)] {
         for (index, s) in git.root.list(list).unwrap_or(&[]).iter().enumerate() {
             let fl = |l: &str| s.float(l).unwrap_or(0.0);
-            let drawn = p.objects.get(&(door, index as u32)).map(|(h, b)| (h.clone().finalize().into(), *b));
+            let d = p.objects.get(&(door, index as u32));
+            let drawn = d.map(|d| (d.hash.clone().finalize().into(), d.bounds));
+            let shape = d.map(|d| (d.rest.clone().finalize().into(), d.corners.clone()));
             out.push(Object {
                 door,
                 index,
@@ -454,14 +535,16 @@ fn objects(f: &AreaFiles, p: &Parts) -> Vec<Object> {
                 appearance: s.integer("Appearance").and_then(|a| u32::try_from(a).ok()).unwrap_or(u32::MAX),
                 placed: Placed { at: [fl("X"), fl("Y"), fl("Z")], bearing: fl("Bearing") },
                 drawn,
+                shape,
             });
         }
     }
     out
 }
 
-/// What differs between two scenes of an area (whose digests differ).
-fn changes(fa: &AreaFiles, fb: &AreaFiles, sa: &Scene, sb: &Scene) -> Vec<Change> {
+/// What differs between two scenes of an area (whose digests differ), and how many objects moved by less than `tolerance`. When
+/// such moves are all there is, no change.
+fn changes(fa: &AreaFiles, fb: &AreaFiles, sa: &Scene, sb: &Scene, tolerance: f32) -> (Vec<Change>, usize) {
     let size = [sa.size()[0].max(sb.size()[0]), sa.size()[1].max(sb.size()[1])];
     let whole = |out: &mut Vec<Change>| {
         out.push(Change {
@@ -503,26 +586,36 @@ fn changes(fa: &AreaFiles, fb: &AreaFiles, sa: &Scene, sb: &Scene) -> Vec<Change
             });
         }
     }
-    out.extend(object_changes(objects(fa, &pa), objects(fb, &pb), size));
-    if out.is_empty() {
+    let (objects, ignored) = object_changes(objects(fa, &pa), objects(fb, &pb), size, tolerance);
+    out.extend(objects);
+    if out.is_empty() && ignored == 0 {
         whole(&mut out);
     }
-    out
+    (out, ignored)
 }
 
 /// Pairs the objects of two `.git`s and says what differs (see the module documentation).
-fn object_changes(a: Vec<Object>, b: Vec<Object>, size: [f32; 2]) -> Vec<Change> {
+fn object_changes(a: Vec<Object>, b: Vec<Object>, size: [f32; 2], tolerance: f32) -> (Vec<Change>, usize) {
     let key = |o: &Object| (o.door, o.resref.clone(), o.tag.clone(), o.appearance);
     let mut b: Vec<Option<Object>> = b.into_iter().map(Some).collect();
     let mut left_a = Vec::new();
-    // (First the objects that are the same on both sides, so a moved one is not paired with its unmoved twin.)
+    let mut ignored = 0;
+    // (First the objects that are the same on both sides, so a moved one is not paired with its unmoved twin; then those moved
+    // by rounding noise.)
     for oa in a {
         let same = b.iter().position(|ob| {
             ob.as_ref().is_some_and(|ob| key(ob) == key(&oa) && ob.placed == oa.placed && ob.drawn.map(|d| d.0) == oa.drawn.map(|d| d.0))
         });
-        match same {
-            Some(j) => b[j] = None,
-            None => left_a.push(oa),
+        let near = || b.iter().position(|ob| ob.as_ref().is_some_and(|ob| key(ob) == key(&oa) && oa.near(ob, tolerance)));
+        match (same, same.is_none().then(near).flatten()) {
+            (Some(j), _) => b[j] = None,
+            (None, Some(j)) => {
+                b[j] = None;
+                if oa.drawn.is_some() {
+                    ignored += 1;
+                }
+            }
+            (None, None) => left_a.push(oa),
         }
     }
     let mut out = Vec::new();
@@ -567,7 +660,7 @@ fn object_changes(a: Vec<Object>, b: Vec<Object>, size: [f32; 2]) -> Vec<Change>
         out.push(change(What::Added, None, Some(ob)));
     }
     out.sort_by_key(|c| (c.subject == Subject::Door, c.index_a.or(c.index_b)));
-    out
+    (out, ignored)
 }
 
 /// The close-ups for `changes` in an area of `size` metres: see [`AreaChange::regions`].

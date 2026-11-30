@@ -6,7 +6,7 @@ changes screen (`DESIGN-app.md`, screen 4): the list of changed areas, and close
 area.
 
 ```text
-nwn-bake compare <A> <B> [--haks-a a,b,c] [--haks-b a,b,c] [--user-a <folder>] [--user-b <folder>] [--target <name>] [--objects on|off] [--jobs <n>] [--root <game>] [--user <folder>]
+nwn-bake compare <A> <B> [--haks-a a,b,c] [--haks-b a,b,c] [--user-a <folder>] [--user-b <folder>] [--target <name>] [--objects on|off] [--tolerance <metres>] [--jobs <n>] [--root <game>] [--user <folder>]
 ```
 
 - `A` and `B` are anything `area-iso` takes: a `.mod`, a module folder, a nasher project, a `module.ifo` or one area file. The two
@@ -18,6 +18,7 @@ nwn-bake compare <A> <B> [--haks-a a,b,c] [--haks-b a,b,c] [--user-a <folder>] [
   open the game once.
 - `--target` names a nasher project's target, on whichever side is a nasher project.
 - `--objects off` leaves the `.git`'s placeables and doors out of the scenes, as in `area-iso`.
+- `--tolerance` is the rounding noise to ignore, in metres (default 0.001, 1 mm; below). 0 counts every move.
 - `--jobs` is how many areas are compared at once (default `NWN_BAKE_JOBS`, then half the cores).
 
 Exit code 0 whatever changed, 2 on misuse, 1 on an error, 3 when an area could not be compared (its line says why).
@@ -48,6 +49,12 @@ For a changed area, `changes` lists what differs:
   `added` and `removed` are on one side only. `a` and `b` are its places (`at`, metres, and `bearing`, radians), `index_a` and
   `index_b` its index in the `.git`'s list. An object that draws nothing on either side is left out.
 
+**Rounding noise.** An object whose place and every corner it draws moved by less than the tolerance (1 mm by default) has not
+moved: saving a module again in the toolset can move a placeable by a hundredth of a millimetre or turn a door by a
+hundred-thousandth of a radian (the campaign's `Chapter1.nwm` against `Chapter4.nwm` has several). Such an object is counted in
+`ignored` and is not a change, and an area whose only differences are such moves is `unchanged`, `"by": "scene"`, with its two
+digests (which differ) and `ignored` above 0. The app shows it as unchanged with a note.
+
 Each change has a `rect`, `[x0, y0, x1, y1]` in game metres: the ground its triangles cover on both sides, clamped to the area.
 `regions` are the close-ups to draw: each `rect` 4 m larger on every side, those that overlap joined, clamped to the area, ready
 for `area-iso --region`. A moved object's `a.at` and `b.at` are the points for `--mark`.
@@ -63,7 +70,7 @@ One JSON object a line, A's areas in A's order, then the areas only B has. `docs
 {"area":"town","status":"changed","by":"scene","digest_a":"eb33…","digest_b":"6f43…","size_m":[110.0,110.0],
  "changes":[{"subject":"placeable","what":"moved","index_a":0,"index_b":0,"resref":"plc_pyre","tag":"Pyre",
    "a":{"at":[24.28,65.05,0.0],"bearing":0.0},"b":{"at":[30.28,65.05,0.0],"bearing":0.0},"rect":[23.38,64.21,31.27,65.97]}],
- "regions":[[19.38,60.21,35.27,69.97]],"error":null,"seconds":0.48}
+ "regions":[[19.38,60.21,35.27,69.97]],"error":null,"ignored":0,"seconds":0.48}
 ```
 
 - `status`: `added`, `removed`, `unchanged`, `changed` or `failed`.
@@ -71,6 +78,7 @@ One JSON object a line, A's areas in A's order, then the areas only B has. `docs
 - `digest_a`, `digest_b`: the scene digests, when the scenes were built.
 - `size_m`: the area's size in metres, B's (A's when it was removed).
 - `error`: why a `failed` area failed.
+- `ignored`: how many objects moved by less than the tolerance (above); 0 for most areas.
 - `seconds`: how long the area took.
 
 ## Speed

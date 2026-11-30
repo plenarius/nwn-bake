@@ -10,6 +10,8 @@
 // Methods: status(), pick(what, title), setGame(root, user), setSettings({ jobs, cache_mb }), openModule(path),
 // startJob(spec), cancelJob(id), jobs(), publish(dest, request), character(what, args), on(event, fn), url(out, file),
 // bytes(out, file); the browser's side also gameModule(path), cacheSize() and clearCache().
+// bytes(out, file); for screen 4 (changes.js) gitRefs(repo), startCompare(spec), comparison(id), comparePictures(id, area),
+// savePng(name, bytes).
 // `spec` is { kind: 'atlas' | 'area' | 'publish', areas: [resref] or null for all, request: serve's area_iso fields }.
 //
 // Screens 7 and 8 (assets.js, scene.js) call `objects(what, args)`: `what` is one of OBJECT_CALLS. In the browser only the lists
@@ -97,6 +99,27 @@ class DesktopEngine {
     /** One of OBJECT_CALLS, its arguments by name. */
     objects(what, args = {}) {
         return this.core.invoke(what, args);
+    }
+
+    gitRefs(repo) {
+        return this.core.invoke('git_refs', { repo });
+    }
+
+    startCompare(spec) {
+        return this.core.invoke('start_compare', { spec });
+    }
+
+    comparison(id) {
+        return this.core.invoke('comparison', { id });
+    }
+
+    comparePictures(id, area) {
+        return this.core.invoke('compare_pictures', { id, area });
+    }
+
+    /** Saves a PNG the page made; answers where, or null when the person cancels. */
+    savePng(name, bytes) {
+        return this.core.invoke('save_png', bytes, { headers: { name } });
     }
 
     /** Calls `fn` with each `job-area` (an area done), `job-stage` (a stage of an area) or `job` (a job ended) event's payload. */
@@ -229,6 +252,32 @@ class BrowserEngine {
     objects(what, args = {}) {
         if (what === 'assets_index' || what === 'assets_textures') return this.call(what, args);
         return Promise.reject(new Error('Pictures of objects and scenes need the GPU: they are drawn in the desktop app only.'));
+    }
+
+    // (Comparing two versions is the desktop app's for now: the WASI build opens one module a run and has no git.)
+    gitRefs() {
+        return Promise.reject(new Error('Comparing needs the desktop app for now.'));
+    }
+
+    startCompare() {
+        return this.gitRefs();
+    }
+
+    comparison() {
+        return Promise.resolve(null);
+    }
+
+    comparePictures() {
+        return this.gitRefs();
+    }
+
+    /** A download of the picture. */
+    async savePng(name, bytes) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+        a.download = name;
+        a.click();
+        return name;
     }
 
     on(name, fn) {
