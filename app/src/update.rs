@@ -9,7 +9,6 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-#[cfg(target_os = "linux")]
 use tauri::Manager;
 use tauri::utils::config::BundleType;
 use tauri_plugin_updater::{Update, UpdaterExt};
