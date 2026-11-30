@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (C) 2026 plenarius
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Screen 1 in a browser (DESIGN-app.md, decision 6): the visitor picks the game folder (and the user folder, for haks) with the
-// browser's folder field, then a module: one of the game's own, a `.mod` or a module folder. What the browser keeps between
+// Screen 1 in a browser (DESIGN-app.md, decision 6): the visitor picks the game folder (and the user folder, for haks) with a
+// button or by dropping it on the panel, then a module: one of the game's own, a `.mod` or a module folder. What the browser keeps between
 // visits (the pictures and their manifests, in the site's private storage) is shown with a button to clear it.
 
 import { fill, h, toast } from './dom.js';
@@ -13,10 +13,48 @@ function size(bytes) {
     return bytes >= 100 * MB ? `${Math.round(bytes / MB)} MB` : `${(bytes / MB).toFixed(1)} MB`;
 }
 
+/** Lets a folder (or, for a module, a file) be dropped on `el`; `done` gets what `engine.drop` answers. Errors go to `note`. */
+function dropTarget(el, engine, what, done, note) {
+    el.addEventListener('dragover', e => {
+        if (![...(e.dataTransfer?.items ?? [])].some(i => i.kind === 'file')) return;
+        e.preventDefault();
+        el.classList.add('drop');
+    });
+    el.addEventListener('dragleave', e => {
+        if (!el.contains(e.relatedTarget)) el.classList.remove('drop');
+    });
+    el.addEventListener('drop', async e => {
+        e.preventDefault();
+        el.classList.remove('drop');
+        // (The entry must be taken now: the drop's data is gone once the handler awaits.)
+        const item = [...(e.dataTransfer?.items ?? [])].find(i => i.kind === 'file');
+        const entry = item?.webkitGetAsEntry?.();
+        note.textContent = '';
+        try {
+            const r = await engine.drop(what, entry);
+            if (r) await done(r);
+        } catch (err) {
+            note.textContent = String(err?.message ?? err);
+            note.className = 'error';
+        }
+    });
+}
+
+/** What the browser says when a folder is picked with the button: nothing, or "upload" for the folder field. */
+function pickNote() {
+    return globalThis.showDirectoryPicker
+        ? 'Choose a folder, or drop it on this panel.'
+        : 'Drop a folder on this panel to skip the browser\'s question: it calls a folder chosen with the button an "upload", though nothing is sent anywhere.';
+}
+
 /** The game's folder (picked), the user folder, and the cache. */
 export function browserGame(screen, s) {
     const engine = screen.page.engine;
     const note = h('p', { class: 'error' });
+    const refresh = async () => {
+        screen.page.status = await engine.status();
+        screen.render();
+    };
     const choose = (what, label) =>
         h(
             'button',
@@ -25,10 +63,7 @@ export function browserGame(screen, s) {
                 onclick: async () => {
                     note.textContent = '';
                     try {
-                        if (await engine.pick(what, label)) {
-                            screen.page.status = await engine.status();
-                            screen.render();
-                        }
+                        if (await engine.pick(what, label)) await refresh();
                     } catch (err) {
                         note.textContent = String(err?.message ?? err);
                     }
@@ -66,7 +101,7 @@ export function browserGame(screen, s) {
               h('p', {}, 'NWN Bake needs Neverwinter Nights: Enhanced Edition. Choose its folder (the one with data/ and lang/).'),
               h('p', { class: 'buttons' }, choose('game', 'Choose the game folder…')),
           );
-    return h(
+    const panel = h(
         'div',
         { class: 'panel' },
         game,
@@ -81,11 +116,13 @@ export function browserGame(screen, s) {
         h(
             'p',
             { class: 'muted' },
-            'The folders stay on this computer: the page reads only the files nwn-bake asks for, as it asks. Pick them again on each visit.',
+            `${pickNote()} The folders stay on this computer: the page reads only the files nwn-bake asks for, as it asks. Pick them again on each visit.`,
         ),
         h('p', {}, cache, clear),
         note,
     );
+    dropTarget(panel, engine, 'folder', refresh, note);
+    return panel;
 }
 
 /** The game's own modules, a `.mod` or a module folder. */
@@ -136,13 +173,16 @@ export function browserOpener(screen, s) {
               ),
           )
         : null;
-    return h(
+    const panel = h(
         'div',
         { class: 'panel' },
         h('p', { class: 'buttons' }, choose('module', 'Open a .mod…'), choose('module-folder', 'Open a module folder or project…')),
+        h('p', { class: 'muted' }, 'Or drop a .mod or a module folder on this panel.'),
         screen.note,
         own,
     );
+    dropTarget(panel, engine, 'module', r => screen.open(r.value), screen.note);
+    return panel;
 }
 
 /** A screen the browser can't show: a plain note in its place. */
