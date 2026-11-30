@@ -5,7 +5,8 @@
 //! misuse (exit code 2, before the game is opened); the user folder from `--user`, `NWN_BAKE_USER` or `NWN_HOME` for every
 //! command; `serve` without a user folder, and its unknown requests; the talk table (a wrong `--tlk` is an error, a name without
 //! `.tlk` is found, the name recorded is the file read); the caches' limit from `--cache-mb` or `NWN_BAKE_CACHE_MB` for every
-//! command, the same pictures whatever it is; a wrong `--root`; an install in another language; and errors that name the file.
+//! command, the same pictures whatever it is; `compare` with a user folder per side; a wrong `--root`; an install in another
+//! language; and errors that name the file.
 
 #[path = "../../nwn-bake/tests/support/fixture.rs"]
 mod fixture;
@@ -89,6 +90,41 @@ fn the_user_folder_comes_from_one_rule() {
     let o = area(&[("NWN_BAKE_USER", &f.base.join("nope"))]);
     assert_eq!(o.status.code(), Some(1));
     assert!(stderr(&o).contains("NWN_BAKE_USER") && stderr(&o).contains("nope"), "{}", stderr(&o));
+    let _ = std::fs::remove_dir_all(&f.base);
+}
+
+#[test]
+fn compare_opens_each_side_from_its_own_user_folder() {
+    let f = fixture::write(&fixture::dir("cli-compare-user"));
+    // A second user folder without fx_over: B's marker is the blue of fx_tiles, not the red of fx_over.
+    let other = f.base.join("other");
+    std::fs::create_dir_all(other.join("hak")).unwrap();
+    std::fs::copy(f.user.join("hak/fx_tiles.hak"), other.join("hak/fx_tiles.hak")).unwrap();
+    let module = f.module_mod();
+    let compare = |extra: &[&str]| {
+        let args = [&["compare", s(&module), s(&module), "--root", s(&f.root), "--user", s(&f.user)][..], extra].concat();
+        let o = bake(&f.base, &args, &[]);
+        let lines: Vec<Value> = String::from_utf8_lossy(&o.stdout).lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        (o, lines)
+    };
+    let status = |lines: &[Value]| lines.iter().map(|l| l["status"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let (o, same) = compare(&[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert!(status(&same).iter().all(|s| s == "unchanged"), "{same:?}");
+    // The shared folder named again for A is the same game; B from the other folder misses fx_over and draws its marker blue.
+    let (o, lines) = compare(&["--user-a", s(&f.user), "--user-b", s(&other)]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert!(stderr(&o).contains("B: haks not found: fx_over"), "{}", stderr(&o));
+    assert_eq!(lines.len(), same.len());
+    let changed: Vec<_> = lines.iter().filter(|l| l["status"] == "changed").map(|l| l["area"].as_str().unwrap()).collect();
+    assert_eq!(changed, ["fx_mark"], "only the area with the marker: {lines:?}");
+    assert!(lines.iter().all(|l| l["by"] != "files"), "the games read other files: {lines:?}");
+    // Swapped, the other folder is A's.
+    let (o, _) = compare(&["--user-a", s(&other)]);
+    assert!(stderr(&o).contains("A: haks not found: fx_over"), "{}", stderr(&o));
+    let (o, _) = compare(&["--user-b", s(&f.base.join("nope"))]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(stderr(&o).contains("--user-b") && stderr(&o).contains("nope"), "{}", stderr(&o));
     let _ = std::fs::remove_dir_all(&f.base);
 }
 

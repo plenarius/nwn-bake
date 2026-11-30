@@ -6,6 +6,8 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
 
 ## Unreleased
 
+- **`compare` with a user folder per side.** `--user-a` and `--user-b` open each side's game from its own user folder (its
+  haks and `override/`), so one module can be compared against two hak folders; either defaults to the shared `--user`.
 - **NWN Bake: an area in 3D (screen 5).** The area screen's "3D" button bakes the area as `area-3d` does, as a job in the queue
   with its stages and cancel, and shows it with a vendored three.js (r186, the area editor's page's release): orbit, a walk on
   the walkable floor at eye height, placeables and doors on and off, a cut for interiors' ceilings, and a click that names a
