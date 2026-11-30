@@ -17,6 +17,8 @@ Pictures and plain data from **Neverwinter Nights: Enhanced Edition**, for websi
 It is a command, `nwn-bake` (`nwn-bake-cli/`), and the Rust library it is built on (`nwn-bake/`), for builders and admins of
 NWN:EE modules and for anyone writing a website or tool that shows them.
 
+The handbook is at <https://baker.layonara.com/>; try the app in your browser at <https://baker.layonara.com/try/>.
+
 ## You need
 
 - **The game:** a legally obtained installation of Neverwinter Nights: Enhanced Edition, and your module and haks. nwn-bake contains
@@ -391,6 +393,9 @@ compares them with stored fingerprints. See `docs/testing.md`.
 links, REUSE and the secret scans, and Biome and html-validate for the app's page). `STYLE.md` is the code and documentation
 standard. `scripts/app-smoke.sh` starts the app under Xvfb and saves a picture of its window;
 `scripts/installer-smoke.sh` installs a release installer and starts it on the fixture, as the release workflow does.
+
+The handbook site is `docs/` built with MkDocs (`mkdocs.yml`): `pip install -r requirements-docs.txt`, then `mkdocs serve`.
+`scripts/try-page.sh site/try` adds `/try/` after `mkdocs build`.
 
 The app builds its page (`app/ui/`) into the binary, so a page edit needs a rebuild of about 20 seconds. A debug build started
 with `NWN_BAKE_APP_UI=app/ui cargo run -p nwn-bake-app` reads the page from that folder instead, and reloads the window when a
