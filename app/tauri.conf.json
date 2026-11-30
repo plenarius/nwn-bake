@@ -12,17 +12,49 @@
       "csp": "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' asset: http://asset.localhost blob: data:; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost",
       "assetProtocol": {
         "enable": true,
-        "scope": ["$APPCACHE/**"]
+        "scope": [
+          "$APPCACHE/**"
+        ]
       }
     }
   },
   "bundle": {
-    "active": false,
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "active": true,
+    "targets": [
+      "nsis",
+      "app",
+      "dmg",
+      "appimage",
+      "deb"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
     "publisher": "plenarius",
     "homepage": "https://github.com/plenarius/nwn-bake",
     "license": "GPL-3.0-or-later",
     "category": "DeveloperTool",
-    "longDescription": "Every area of a Neverwinter Nights module as a picture, and a static site of them. Needs Neverwinter Nights: Enhanced Edition."
+    "longDescription": "Every area of a Neverwinter Nights module as a picture, and a static site of them. Needs Neverwinter Nights: Enhanced Edition.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/plenarius/nwn-bake/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDEzQjRDMDYxQTc4OTQyMUMKUldRY1FvbW5ZY0MwRThoTHJoWnNvL2Z3Ryt5Q3NPYmNRVEc2MHZodExBOVFWNlJvdWM2NDJrcVIK",
+      "requireSignedVersion": true
+    }
   }
 }

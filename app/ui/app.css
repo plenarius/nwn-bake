@@ -521,3 +521,30 @@ dl.facts dd {
 .hint {
     margin: 6px 0 0;
 }
+
+/* The version in the bar, and a newer release offered beside it (update.js). */
+.update {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.update-offer {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.update-dialog {
+    max-width: 560px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--text);
+}
+
+.update-notes {
+    max-height: 280px;
+    overflow: auto;
+    white-space: pre-wrap;
+}

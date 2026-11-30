@@ -14,6 +14,8 @@ fn main() {
         "cancel_job",
         "jobs",
         "publish",
+        "update",
+        "install_update",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("tauri's build step");
 }

@@ -12,6 +12,7 @@ import { createEngine } from './engine.js';
 import { JobPanel } from './jobs.js';
 import { ModuleScreen } from './open.js';
 import { PublishScreen } from './publish.js';
+import { UpdateBar } from './update.js';
 
 /** What every screen shares. */
 export class Page {
@@ -77,6 +78,7 @@ async function start() {
         return;
     }
     screens.module.render();
+    new UpdateBar(page, document.getElementById('update')).start(page.status.version);
     if (page.status.module) page.setModule(page.status.module);
     else if (page.status.start_module && page.status.game.root) await screens.module.open(page.status.start_module);
     show();

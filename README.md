@@ -47,6 +47,20 @@ cargo build --release -p nwn-bake-cli      # target/release/nwn-bake
 scripts/build-debian.sh                    # a Linux binary for Debian 12 and newer, built in Docker
 ```
 
+### Install the app
+
+NWN Bake, the app (below), has an installer on the same [releases page](https://github.com/plenarius/nwn-bake/releases), from
+the release after 0.7.2:
+
+- **Windows:** `nwn-bake-app-<version>-windows-x86_64-setup.exe` installs it for you alone, with no administrator.
+- **macOS 11 and newer:** open `nwn-bake-app-<version>-macos-universal.dmg` and drag NWN Bake to Applications.
+- **Linux:** the `.AppImage` (make it executable and start it), or the `.deb` for Debian 12, Ubuntu 22.04 and newer
+  (`sudo apt install ./nwn-bake-app_<version>_amd64.deb`).
+
+The installers are signed as the command is. The app updates itself: when a newer release is out, the bar at the top offers it,
+shows what is new and asks before it downloads, checks and installs it. An app installed from the `.deb` says to install the new
+`.deb` instead.
+
 ## Try it without the game
 
 The source has a small made-up game world, the tests' fixture: a tileset, a module of six areas, a hak and a talk table. From a
@@ -260,7 +274,7 @@ placeable's textures, scenes (`scene`), and areas (`area_iso`, `area_iso_key`). 
 ## The app: NWN Bake
 
 NWN Bake (`app/`) is the library in a window of its own, for builders who keep a module open while they work
-(`docs/DESIGN-app.md`). This first version has no installers yet: build it and run it.
+(`docs/DESIGN-app.md`). Install it (above), or build it and run it:
 
 ```text
 cargo run --release -p nwn-bake-app [-- <module>]
