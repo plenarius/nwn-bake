@@ -19,7 +19,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use nwn_bake::game::{CacheBudget, CacheLimits, Game, GameOptions, Haks, Tlk};
 use nwn_bake::look;
@@ -467,8 +467,11 @@ enum Cmd {
     Scene {
         /// The spec (JSON, docs/scene.schema.json), or - for stdin
         spec: PathBuf,
-        /// The PNG to write
+        /// The PNG to write; with a turntable in the spec, the animated WebP
         out: PathBuf,
+        /// With a turntable: also write each frame as a PNG in this folder (0000.png, 0001.png, ...)
+        #[arg(long, value_name = "DIR")]
+        frames_dir: Option<PathBuf>,
         #[command(flatten)]
         items: ItemArgs,
         #[command(flatten)]
@@ -719,6 +722,19 @@ fn read_blueprint(path: &Path) -> Result<Vec<u8>> {
     gff.to_bytes().with_context(|| format!("converting {}", path.display()))
 }
 
+/// Checks a scene's output names against its spec: a turntable is written as an animated WebP, one picture as a PNG.
+fn scene_out(spec: &nwn_bake::scene::Spec, out: &Path, frames_dir: Option<&Path>) -> Result<()> {
+    let ext = out.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    match &spec.turntable {
+        Some(_) => ensure!(ext == "webp", "{}: a turntable is written as an animated WebP (.webp)", out.display()),
+        None => {
+            ensure!(ext != "webp", "{}: one picture is written as a PNG; give the spec a turntable for an animation", out.display());
+            ensure!(frames_dir.is_none(), "frames_dir is for a turntable");
+        }
+    }
+    Ok(())
+}
+
 /// A scene's spec from a file, or from stdin for `-`.
 fn read_scene(path: &Path) -> Result<nwn_bake::scene::Spec> {
     let bytes = if path.as_os_str() == "-" {
@@ -825,13 +841,14 @@ fn run(command: Cmd) -> Result<i32> {
             }
             note!("{} meshes, {} emitters, {} textures", baked.meshes, baked.emitters, baked.textures);
         }
-        Cmd::Scene { spec, out, items, game } => {
+        Cmd::Scene { spec, out, frames_dir, items, game } => {
             let spec = read_scene(&spec)?;
             // (Misuse in the spec is found before the game is opened, which takes seconds.)
             spec.check()?;
+            scene_out(&spec, &out, frames_dir.as_deref())?;
             let items = items.open()?;
             let game = open_game(&game)?;
-            let drawn = nwn_bake::scene::render(&game, &gpu()?, &spec, &items, &out)?;
+            let drawn = nwn_bake::scene::render(&game, &gpu()?, &spec, &items, &out, frames_dir.as_deref())?;
             for (i, o) in drawn.objects.iter().enumerate() {
                 for m in &o.missing_items {
                     note!("warning: object {i}: equipped item not found, drawn without it: {m}");
@@ -963,8 +980,10 @@ fn serve(g: &CharGame) -> Result<()> {
         strict_items: bool,
         /// Several objects in one picture (`nwn_bake::scene::Spec`, `docs/scene.md`), written to `out`.
         scene: Option<nwn_bake::scene::Spec>,
-        /// With `scene`: the PNG to write.
+        /// With `scene`: the PNG to write, or with a turntable the animated WebP.
         out: Option<String>,
+        /// With a turntable: a folder for each frame as a PNG too.
+        frames_dir: Option<String>,
     }
     let user = g.game.user()?;
     // (One budget for the character game and every game the area requests open: the limits hold for the whole process.)
@@ -1010,11 +1029,13 @@ fn serve(g: &CharGame) -> Result<()> {
             }
             if let Some(spec) = &r.scene {
                 spec.check()?;
-                let out_png = r.out.as_deref().context("a scene request needs `out`, the PNG to write")?;
+                let out_png = r.out.as_deref().context("a scene request needs `out`, the PNG (or a turntable's WebP) to write")?;
+                let frames_dir = r.frames_dir.as_deref().map(Path::new);
+                scene_out(spec, Path::new(out_png), frames_dir)?;
                 let game = game.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
                 let gpu = gpu.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
                 let items = item_lookup(r.items.as_deref().map(Path::new), r.strict_items)?;
-                let drawn = nwn_bake::scene::render(game, gpu, spec, &items, Path::new(out_png))?;
+                let drawn = nwn_bake::scene::render(game, gpu, spec, &items, Path::new(out_png), frames_dir)?;
                 // (Spliced, not through a `Value`: that would print each f32 with an f64's digits, 1.0040481090545654.)
                 let answer = serde_json::to_string(&drawn)?;
                 return Ok(format!("{{\"ok\":true,{}", answer.strip_prefix('{').unwrap_or(&answer)));

@@ -121,8 +121,10 @@ fn linear(c: [f32; 4]) -> Vec3 {
     Vec3::new(c[0].powf(2.2), c[1].powf(2.2), c[2].powf(2.2))
 }
 
-/// The scene drawn by `camera`, `width` by `height`, RGBA rows top first, on `background`.
+/// The scene drawn by `renderer` from `camera`, `width` by `height`, RGBA rows top first, on `background`.
+#[expect(clippy::too_many_arguments, reason = "one picture's every input; a struct for them would be used once")]
 pub fn draw(
+    renderer: &mut mg_render::Renderer,
     gpu: &crate::creature::Gpu,
     assets: &dyn mg_render::Assets,
     mut scene: mg_render::Scene,
@@ -131,7 +133,6 @@ pub fn draw(
     height: u32,
     background: Background,
 ) -> Vec<u8> {
-    let mut renderer = mg_render::Renderer::new(gpu, wgpu::TextureFormat::Rgba8Unorm, 4);
     match background {
         Background::Colour(c) => {
             scene.background = c.map(|v| f32::from(v) / 255.0);

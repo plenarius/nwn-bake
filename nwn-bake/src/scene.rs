@@ -14,6 +14,7 @@ mod camera;
 mod character;
 mod objects;
 mod picture;
+mod turntable;
 
 use std::path::Path;
 
@@ -26,6 +27,7 @@ pub use camera::{CameraSpec, Framing};
 pub use character::{Character, Row};
 pub use objects::{Kind, Object, Part, Parts, parts};
 pub use picture::{Axes, Line};
+pub use turntable::{MAX_FRAMES, MAX_PIXELS, Turntable, animated_webp};
 
 use crate::creature::Gpu;
 use crate::items::{Items, MissingItem};
@@ -66,6 +68,8 @@ pub struct Spec {
     /// `"transparent"` or a colour, `"#rrggbb"`, as `area-iso`'s `--background` takes it; the other pictures' dark grey
     /// (`#1a1c24`) when left out.
     pub background: Option<String>,
+    /// Frames of the camera turning round its target, in place of one picture ([`Turntable`]).
+    pub turntable: Option<Turntable>,
 }
 
 /// What a drawn object left out, and where it was.
@@ -97,6 +101,19 @@ pub struct Drawn {
     pub points: Vec<Option<[f32; 2]>>,
     /// One for each of [`Spec::objects`], in their order.
     pub objects: Vec<ObjectReport>,
+    /// A turntable's frames, in their order: each one's camera and points (the first is [`Drawn::camera`] and [`Drawn::points`]).
+    /// None without a turntable.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub frames: Vec<FrameReport>,
+}
+
+/// One frame of a turntable.
+#[derive(Clone, Debug, Serialize)]
+pub struct FrameReport {
+    /// The camera it was taken with.
+    pub camera: Framing,
+    /// The pixel position of each of [`Spec::points`], as [`Drawn::points`].
+    pub points: Vec<Option<[f32; 2]>>,
 }
 
 impl Spec {
@@ -130,6 +147,10 @@ impl Spec {
             o.check().with_context(|| format!("object {i}"))?;
         }
         self.camera.check()?;
+        if let Some(t) = &self.turntable {
+            let (w, h) = self.size()?;
+            t.check(w, h)?;
+        }
         let finite = |p: &[f32; 3]| p.iter().all(|v| v.is_finite());
         picture::check(&self.lines)?;
         ensure!(self.lines.iter().all(|l| finite(&l.from) && finite(&l.to)), "a line's ends are numbers");
@@ -159,26 +180,54 @@ fn round(points: &[Vec3]) -> (Vec3, Vec3) {
     points.iter().fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(lo, hi), p| (lo.min(*p), hi.max(*p)))
 }
 
-/// Draws `spec` to the PNG `out`, a creature blueprint's equipped items read from `items` (a strict lookup fails on the first
-/// creature missing one). Says what each object left out, where the camera was and where the points land.
-pub fn render(game: &GameData, gpu: &Gpu, spec: &Spec, items: &Items, out: &Path) -> Result<Drawn> {
+/// Draws `spec` to `out`, a creature blueprint's equipped items read from `items` (a strict lookup fails on the first creature
+/// missing one): a PNG, or with a turntable the frames as an animated WebP, each frame also a PNG in `frames_dir` when given
+/// (`0000.png`, `0001.png`, ...). Says what each object left out, where the camera was and where the points land.
+pub fn render(game: &GameData, gpu: &Gpu, spec: &Spec, items: &Items, out: &Path, frames_dir: Option<&Path>) -> Result<Drawn> {
+    let (drawn, frames) = draw(game, gpu, spec, items)?;
+    let (width, height) = (drawn.width, drawn.height);
+    match &spec.turntable {
+        None => crate::creature::write_rgba_png(out, width, height, &frames[0])?,
+        Some(t) => {
+            if let Some(dir) = frames_dir {
+                std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
+                for (i, f) in frames.iter().enumerate() {
+                    crate::creature::write_rgba_png(&dir.join(format!("{i:04}.png")), width, height, f)?;
+                }
+            }
+            let webp = animated_webp(&frames, width, height, t)?;
+            std::fs::write(out, webp).with_context(|| format!("writing {}", out.display()))?;
+        }
+    }
+    Ok(drawn)
+}
+
+/// Draws `spec`: one picture, or a turntable's frames, each RGBA rows top first. The objects are composed once (their models
+/// read, their textures sent to the GPU); each frame then only moves the camera, and with `animate`, each object's time.
+pub fn draw(game: &GameData, gpu: &Gpu, spec: &Spec, items: &Items) -> Result<(Drawn, Vec<Vec<u8>>)> {
     spec.check()?;
     let (width, height) = spec.size()?;
+    let count = spec.turntable.as_ref().map_or(1, |t| t.frames);
+    let time = |i: u32| spec.turntable.as_ref().map_or(0.0, |t| t.time(i));
     let loader = crate::creature::Loader::new(game);
     let load = |n: &str| loader.load(n);
     let mut placed = Vec::new();
     let mut reports = Vec::new();
     // (The camera is fitted to each object's own box, not to the box round them all: a board's far corners high up are no part
-    // of a scene, and would leave the picture's top empty.)
+    // of a scene, and would leave the picture's top empty. An animated turntable fits each object's box in every frame.)
     let mut frame = Vec::new();
     for (i, o) in spec.objects.iter().enumerate() {
         let made = objects::prepare(game, o, items).with_context(|| format!("object {i} ({})", o.describe()))?;
         let composed = mg_preview::compose::Composed::new(gpu, &made.preview, &load)
             .with_context(|| format!("object {i} ({}): no model to draw", o.describe()))?;
         let m = o.matrix();
-        let (a, b) = if composed.has_meshes() { composed.bounds_in(Some(&made.anim), o.t) } else { (Vec3::ZERO, Vec3::ZERO) };
-        let corners = moved_corners(a, b, m);
-        frame.extend(corners);
+        let times: Vec<u32> = if spec.turntable.as_ref().is_some_and(|t| t.animate) { (0..count).collect() } else { vec![0] };
+        let mut corners = Vec::new();
+        for f in times {
+            let (a, b) = if composed.has_meshes() { composed.bounds_in(Some(&made.anim), o.t + time(f)) } else { (Vec3::ZERO, Vec3::ZERO) };
+            corners.extend(moved_corners(a, b, m));
+        }
+        frame.extend(&corners);
         let (a, b) = round(&corners);
         reports.push(ObjectReport {
             kind: made.kind.name(),
@@ -191,36 +240,54 @@ pub fn render(game: &GameData, gpu: &Gpu, spec: &Spec, items: &Items, out: &Path
     let lines = picture::lines(&spec.lines, &spec.axes);
     frame.extend(lines.iter().flat_map(|l| [l.from, l.to]));
     let (lo, hi) = round(&frame);
-    let view = camera::solve(&spec.camera.turned(spec.objects.first().map(|o| o.facing)), &frame, width, height)?;
-    let mut instances = Vec::new();
-    let mut particles = Vec::new();
-    for (composed, anim, t, m, kind) in &placed {
-        let ground = spec.shadows && matches!(kind, Kind::Placeable(_) | Kind::Model(_));
-        instances.extend(composed.instances(Some(anim), *t, *m).into_iter().map(|mut inst| {
-            inst.receives_shadows = ground;
-            inst
-        }));
-        particles.extend(crate::creature::particles_now(composed, anim, *t, &view.camera, *m).unwrap_or_default());
-    }
-    let scene = mg_render::Scene {
-        instances,
-        area: spec.area_light()?,
-        particles,
-        lines,
-        // (The shadows' fade up the screen ends at the area's fog distance; a scene has no fog, so none.)
-        shadows: spec.shadows.then_some(mg_render::SunShadows { opacity: picture::SHADOW_OPACITY, fade_limit: 1.0e6 }),
-        ..Default::default()
+    let camera = spec.camera.turned(spec.objects.first().map(|o| o.facing));
+    let views = match &spec.turntable {
+        None => vec![camera::solve(&camera, &frame, width, height)?],
+        Some(t) => camera::turntable(&camera, &(0..t.frames).map(|i| t.turn(i)).collect::<Vec<_>>(), &frame, width, height)?,
     };
-    let rgba = picture::draw(gpu, &game.resman, scene, &view.camera, width, height, spec.background()?);
-    crate::creature::write_rgba_png(out, width, height, &rgba)?;
-    Ok(Drawn {
+    let area = spec.area_light()?;
+    let background = spec.background()?;
+    let mut renderer = mg_render::Renderer::new(gpu, wgpu::TextureFormat::Rgba8Unorm, 4);
+    let mut pictures = Vec::with_capacity(views.len());
+    for (f, view) in (0u32..).zip(&views) {
+        let mut instances = Vec::new();
+        let mut particles = Vec::new();
+        for (composed, anim, t, m, kind) in &placed {
+            let ground = spec.shadows && matches!(kind, Kind::Placeable(_) | Kind::Model(_));
+            let t = *t + time(f);
+            instances.extend(composed.instances(Some(anim), t, *m).into_iter().map(|mut inst| {
+                inst.receives_shadows = ground;
+                inst
+            }));
+            particles.extend(crate::creature::particles_now(composed, anim, t, &view.camera, *m).unwrap_or_default());
+        }
+        let scene = mg_render::Scene {
+            instances,
+            area,
+            particles,
+            lines: lines.clone(),
+            // (The shadows' fade up the screen ends at the area's fog distance; a scene has no fog, so none.)
+            shadows: spec.shadows.then_some(mg_render::SunShadows { opacity: picture::SHADOW_OPACITY, fade_limit: 1.0e6 }),
+            ..Default::default()
+        };
+        pictures.push(picture::draw(&mut renderer, gpu, &game.resman, scene, &view.camera, width, height, background));
+    }
+    let points = |v: &camera::View| spec.points.iter().map(|p| v.project(Vec3::from_array(*p), width, height)).collect::<Vec<_>>();
+    let frames = if spec.turntable.is_some() {
+        views.iter().map(|v| FrameReport { camera: v.framing.clone(), points: points(v) }).collect()
+    } else {
+        Vec::new()
+    };
+    let drawn = Drawn {
         width,
         height,
-        points: spec.points.iter().map(|p| view.project(Vec3::from_array(*p), width, height)).collect(),
-        camera: view.framing,
+        points: points(&views[0]),
+        camera: views[0].framing.clone(),
         bounds: [lo.to_array(), hi.to_array()],
         objects: reports,
-    })
+        frames,
+    };
+    Ok((drawn, pictures))
 }
 
 #[cfg(test)]

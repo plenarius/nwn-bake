@@ -91,9 +91,10 @@ height (default `size`), `yaw` default 0.
 {"scene": {"objects": [{"placeable": 42}, {"creature": "/path/to/a.utc", "position": [2, 0, 0]}]}, "out": "/path/to/out.png"}
 ```
 
-`scene` is a scene's spec (`scene.md`), `out` the PNG to write; `items` and `strict_items` are as for a look. Answers what the
-`scene` command prints (the camera, the box round what is drawn, the points' pixel positions, and each object's box, missing
-models and `missing_items`), with `"ok": true`.
+`scene` is a scene's spec (`scene.md`), `out` the PNG to write (a turntable's animated WebP, its frames also as PNGs in
+`frames_dir` when given); `items` and `strict_items` are as for a look. Answers what the `scene` command prints (the camera, the
+box round what is drawn, the points' pixel positions, each object's box, missing models and `missing_items`, and a turntable's
+frames), with `"ok": true`.
 
 ## Placeable requests (no GPU needed)
 

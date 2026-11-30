@@ -5,7 +5,7 @@ one camera: two models side by side at the same scale, a chess board, a lineup o
 `placeable-thumb`, `item-thumb`) are one object each, framed by itself at a fixed tilt.
 
 ```text
-nwn-bake scene <spec.json|-> <out.png> [--items <dir>] [--strict-items] [--module <module>] [--root <install>] [--user <folder>] [--tlk <name>]
+nwn-bake scene <spec.json|-> <out.png|out.webp> [--frames-dir <dir>] [--items <dir>] [--strict-items] [--module <module>] [--root <install>] [--user <folder>] [--tlk <name>]
 ```
 
 The spec is JSON, read from the file or from stdin (`-`). Its schema is `scene.schema.json`. `serve` takes the same spec as a
@@ -77,6 +77,7 @@ checked before the game is opened.
 - `shadows`: the sun's shadows, cast by every object onto the placeables and models (a board or a floor under the others), at
   the Shadow Opacity of 60 most of the game's areas have. Off by default.
 - `background`: `"transparent"` or `"#rrggbb"`, as `area-iso`'s `--background` (`#1a1c24`, the other pictures' dark grey).
+- `turntable`: frames of the camera turning round its target, written as an animated WebP ([Turntables](#turntables)).
 
 The framing takes in the objects as they stand (each one's box in its animation), the lines and the axis markers, but not the
 points.
@@ -92,6 +93,44 @@ counts.
 
 The renderer clears to a colour. A transparent picture is drawn twice, on black and on white, and each pixel's alpha is how little
 of the white shows through; its colour is the one on black over its alpha. It takes twice as long.
+
+## Turntables
+
+A turntable is the scene seen from all round: the camera turns round its target, and each frame is a picture.
+
+```json
+{
+  "width": 600, "height": 800,
+  "objects": [{"character": {"race": "elf", "gender": "female", "cloak": 1}, "anim": "walk"}],
+  "camera": {"view": "front", "pitch": 12},
+  "turntable": {"frames": 36, "delay": 80, "animate": true}
+}
+```
+
+```text
+nwn-bake scene turntable.json out.webp --frames-dir frames
+```
+
+- `frames`: how many, 2 to 720.
+- `degrees`: how far the camera turns over them, counter-clockwise seen from above (360). Frame `i` is `i` times `degrees` over
+  `frames` round from the camera the spec gives, so a whole turn loops without showing a frame twice.
+- `delay`: how long each frame shows in the animation, in milliseconds (100: ten frames a second).
+- `animate`: each object's animation plays with the frames, frame `i` being `i` delays past the object's `t`. Off, every frame
+  has the object's own `t`.
+- `quality`: the WebP's quality, 0 to 100 (90); `lossless`: every pixel kept instead, a larger file.
+
+The objects are read and composed once, their textures sent to the GPU once; each frame then only moves the camera (and with
+`animate`, the objects' time). 36 frames of a character, 600 by 800, take 2.0 s on Mesa lavapipe, where 36 `scene` runs of one
+picture each take 38 s.
+
+The camera keeps its target, its height and its distance (in an orthographic picture, its scale) all the way round. A distance
+or scale left out is the one that frames the scene from every side, so it stays one size as it turns: a long scene is framed
+for its long side. A camera at a `position` turns round its target at the distance it stands. With `animate`, the framing takes
+in each object as it stands in every frame.
+
+The output is an animated WebP that loops for ever, so `out` ends in `.webp`; a spec without a turntable is a PNG. With
+`--frames-dir`, each frame is also written there as a PNG: `0000.png`, `0001.png`, ... (the folder is made). A GIF or a WebM is
+left to whatever reads the frames.
 
 ## Characters
 
@@ -152,10 +191,11 @@ nowhere is left off the creature, with a warning on stderr that names the object
 ```
 
 - `camera`: where the camera was (`eye`), what it looked at (`target`), its field of view in degrees (the long lens's, when
-  orthographic) and the pixels a metre at the target (everywhere, when orthographic).
+  orthographic) and the pixels a metre at the target (everywhere, when orthographic). For a turntable, the first frame's.
 - `bounds`: the box round everything drawn, lowest corner then highest.
 - `points`: each point's pixel position from the picture's top-left corner, in the spec's order; `null` for a point behind the
   camera.
+- `frames`: a turntable's frames, in their order: each one's `camera` and `points`, as above. Not there without a turntable.
 - `objects`: one for each object, in the spec's order: its kind (`placeable`, `model`, `creature`, `character` or `item`), its
   box, the models it names that the game does not have or cannot read (`name`, or `name: why`), and the equipped items not found
   (`{"slot", "resref"}`, as `serve` gives them).
@@ -166,5 +206,6 @@ nowhere is left off the creature, with a warning on stderr that names the object
 {"scene": {"objects": [{"placeable": 112}]}, "out": "/path/to/out.png", "items": "/path/to/uti", "strict_items": false}
 ```
 
-`scene` is the spec, `out` the PNG to write, `items` and `strict_items` as for a creature's picture. The answer is the one above,
+`scene` is the spec, `out` the PNG to write (with a turntable, the animated WebP), `frames_dir` a folder for a turntable's frames
+as PNGs (`--frames-dir`), `items` and `strict_items` as for a creature's picture. The answer is the one above,
 with `"ok": true`.
