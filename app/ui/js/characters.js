@@ -202,6 +202,7 @@ export class CharacterScreen {
                 : h('option', { value: '' }, this.page.module ? 'none in this module' : 'open a module first'),
         );
         this.blueprints.disabled = !list.length;
+        if (this.chosen) this.blueprints.value = this.chosen;
     }
 
     /** Runs the app's calls one after another, so an edit never overtakes the one before it. */
@@ -238,6 +239,11 @@ export class CharacterScreen {
     }
 
     open(source) {
+        // (The list may still be loading: it picks this one when it fills.)
+        if (source.from === 'blueprint') {
+            this.chosen = source.resref;
+            this.blueprints.value = source.resref;
+        }
         return this.queue('Opening', async () => {
             const s = await this.page.engine.character('open', { source });
             await this.take(s, true);
@@ -348,14 +354,22 @@ export class CharacterScreen {
         const s = this.state;
         fill(
             this.missingPanel,
-            h('h3', {}, 'Equipped items not found'),
+            h('h3', {}, 'Equipped items left off'),
             s.missing_items.length
                 ? h(
                       'ul',
                       { class: 'missing-items' },
-                      s.missing_items.map(m => h('li', {}, h('strong', {}, m.slot), `: ${m.resref}`, m.error ? ` (${m.error})` : '')),
+                      s.missing_items.map(m =>
+                          h(
+                              'li',
+                              {},
+                              h('strong', {}, m.slot),
+                              `: ${m.resref}`,
+                              m.taken_off ? ` (the game takes it off: ${m.taken_off})` : m.error ? ` (${m.error})` : ' (not found)',
+                          ),
+                      ),
                   )
-                : h('p', { class: 'muted' }, 'None: every equipped item was found.'),
+                : h('p', { class: 'muted' }, 'None: every equipped item was found and is worn.'),
             h('p', { class: 'muted' }, 'Looked for in ', s.looked_in.join(', then '), '.'),
         );
     }

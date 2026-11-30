@@ -217,31 +217,41 @@ pub fn open(app: &App, ch: &Characters, source: Source) -> Result<State> {
     looked_in.push("the game's override and install".into());
     let mut missing = Vec::new();
     let items = Items::game();
-    if let Some(list) = gff.root.list_mut("Equip_ItemList") {
-        for slot in list.iter_mut() {
-            let Some(resref) = slot.resref("EquippedRes").filter(|r| !r.is_empty()) else { continue };
-            let name = resref.to_string().to_ascii_lowercase();
-            let from_module = module_items
-                .as_ref()
-                .and_then(|m| m.source.module()?.gff(&ResKey::new(resref, ResType::UTI)))
-                .map(|r| r.map_err(anyhow::Error::from));
-            let found = match from_module {
-                Some(r) => r.map(Some),
-                None => items.find(&game, &name),
-            };
-            match found {
-                Ok(Some(item)) => {
-                    let id = slot.id;
-                    *slot = item.root;
-                    slot.id = id;
-                }
-                Ok(None) => missing.push(MissingItem { slot: slot_name(slot.id), resref: name, error: None, taken_off: None }),
-                Err(e) => {
-                    missing.push(MissingItem { slot: slot_name(slot.id), resref: name, error: Some(format!("{e:#}")), taken_off: None });
-                }
-            }
+    // Looked up first, then put in: whether the creature may wear an item is read from the creature as it is.
+    let mut found_items: Vec<(usize, Gff)> = Vec::new();
+    for (i, slot) in gff.root.list("Equip_ItemList").unwrap_or(&[]).iter().enumerate() {
+        let Some(resref) = slot.resref("EquippedRes").filter(|r| !r.is_empty()) else { continue };
+        let name = resref.to_string().to_ascii_lowercase();
+        let from_module = module_items
+            .as_ref()
+            .and_then(|m| m.source.module()?.gff(&ResKey::new(resref, ResType::UTI)))
+            .map(|r| r.map_err(anyhow::Error::from));
+        let found = match from_module {
+            Some(r) => r.map(Some),
+            None => items.find(&game, &name),
+        };
+        match found {
+            // (The game takes off what the creature may not wear as it loads it, so it is drawn without it.)
+            Ok(Some(item)) => match game.wear_problem(&gff.root, &item.root) {
+                Some(p) => missing.push(MissingItem {
+                    slot: slot_name(slot.id),
+                    resref: name,
+                    error: None,
+                    taken_off: Some(game.wear_problem_text(&p)),
+                }),
+                None => found_items.push((i, item)),
+            },
+            Ok(None) => missing.push(MissingItem { slot: slot_name(slot.id), resref: name, error: None, taken_off: None }),
+            Err(e) => missing.push(MissingItem { slot: slot_name(slot.id), resref: name, error: Some(format!("{e:#}")), taken_off: None }),
         }
-        // (An item not found is left off, as the engine draws the creature without it.)
+    }
+    if let Some(list) = gff.root.list_mut("Equip_ItemList") {
+        for (i, item) in found_items {
+            let id = list[i].id;
+            list[i] = item.root;
+            list[i].id = id;
+        }
+        // (An item left out is dropped, as the engine draws the creature without it.)
         list.retain(|s| s.resref("EquippedRes").is_none_or(|r| r.is_empty()));
     }
     let cur = Current { gff, label, anim: "pause1".into(), t: 0.0, missing_items: missing, looked_in };
