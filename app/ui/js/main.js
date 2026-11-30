@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: Copyright (C) 2026 plenarius
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The page: its screens (`#module`, `#atlas`, `#area/<resref>`, `#publish`), the job panel, and what they share (the engine, the
+// The page: its screens (`#module`, `#atlas`, `#area/<resref>`, `#area3d/<resref>`, `#publish`), the job panel, and what they share (the engine, the
 // open module, the app's status).
 
 import { AreaScreen } from './area.js';
+import { Area3dScreen } from './area3d.js';
 import { AtlasScreen } from './atlas.js';
 import { h } from './dom.js';
 import { createEngine } from './engine.js';
@@ -50,6 +51,7 @@ const screens = {
     module: new ModuleScreen(page, document.getElementById('screen-module')),
     atlas: new AtlasScreen(page, document.getElementById('screen-atlas')),
     area: new AreaScreen(page, document.getElementById('screen-area')),
+    area3d: new Area3dScreen(page, document.getElementById('screen-area3d')),
     publish: new PublishScreen(page, document.getElementById('screen-publish')),
 };
 page.screens = screens;

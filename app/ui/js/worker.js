@@ -118,6 +118,21 @@ function read(path) {
     return entry.data;
 }
 
+/** The JSON file at `path`, parsed. */
+function readJson(path) {
+    return JSON.parse(new TextDecoder().decode(read(path)));
+}
+
+/** One area of a 3D job: serve's `area_3d` request; its manifest is read back from the worker's folders. */
+async function bake3d(job, spec, area) {
+    const r = await request({
+        area_3d: { ...spec.request, module: state.module, areas: [area], out: job.out, tex_dir: '/out/3d-tex', cache: '/cache/area-3d' },
+    });
+    const a = r.areas[0];
+    if (a.error) throw new Error(a.error);
+    return { action: a.action, error: null, manifest: readJson(a.manifest), seconds: a.seconds };
+}
+
 async function runJob(job, spec) {
     for (const [i, area] of job.areas.entries()) {
         const started = performance.now();
@@ -126,16 +141,20 @@ async function runJob(job, spec) {
             p = { action: 'failed', error: 'cancelled', manifest: null };
         } else {
             try {
-                const m = await request({ area_iso: { ...spec.request, module: state.module, area, out: job.out, cache: '/cache' } });
-                p = { action: m.action, error: null, manifest: m };
+                if (spec.kind === 'area3d') p = await bake3d(job, spec, area);
+                else {
+                    const m = await request({ area_iso: { ...spec.request, module: state.module, area, out: job.out, cache: '/cache' } });
+                    p = { action: m.action, error: null, manifest: m };
+                }
             } catch (err) {
                 p = { action: 'failed', error: String(err?.message ?? err), manifest: null };
             }
         }
-        const seconds = { check: 0, scene: 0, render: (performance.now() - started) / 1000, write: 0 };
+        const total = (performance.now() - started) / 1000;
+        const seconds = p.seconds ?? { check: 0, scene: 0, render: total, write: 0, total };
         job.done = i + 1;
         if (p.error) job.failed.push([area, p.error]);
-        emit('job-area', { id: job.id, done: i + 1, total: job.areas.length, area, seconds, ...p });
+        emit('job-area', { id: job.id, done: i + 1, total: job.areas.length, area, ...p, seconds });
     }
     job.state = state.cancelled.has(job.id) ? 'cancelled' : 'done';
     emit('job', job);
@@ -181,8 +200,13 @@ const calls = {
     'start-job': spec => {
         const id = ++state.next;
         const areas = spec.areas ?? state.moduleInfo?.areas.map(a => a.resref) ?? [];
-        const out = `/out/${spec.kind}-${id}`;
-        const command = `nwn-bake area-iso ${state.module} ${spec.areas ? spec.areas.join(' ') : '--all'} --out ${out} --cache /cache`;
+        // (3D jobs share one folder, so an area baked before is current.)
+        const out = spec.kind === 'area3d' ? '/out/3d' : `/out/${spec.kind}-${id}`;
+        const which = spec.areas ? spec.areas.join(' ') : '--all';
+        const command =
+            spec.kind === 'area3d'
+                ? `nwn-bake area-3d ${state.module} ${which} --out ${out} --tex-dir /out/3d-tex --cache /cache/area-3d`
+                : `nwn-bake area-iso ${state.module} ${which} --out ${out} --cache /cache`;
         const job = {
             id,
             kind: spec.kind,

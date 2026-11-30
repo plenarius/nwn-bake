@@ -35,6 +35,12 @@ SPDX-FileCopyrightText = "Copyright (C) 2026 plenarius"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
+path = "app/ui/vendor/three/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2010-2026 three.js authors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = "app/ui/vendor/browser_wasi_shim/**"
 precedence = "override"
 SPDX-FileCopyrightText = "bjorn3 and the browser_wasi_shim contributors"

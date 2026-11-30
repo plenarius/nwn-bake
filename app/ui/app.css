@@ -475,3 +475,49 @@ ul.links {
     padding: 6px 14px;
     border-radius: 6px;
 }
+
+/* An area in 3D. */
+a.button {
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel);
+    color: var(--text);
+    padding: 3px 10px;
+    text-decoration: none;
+}
+
+a.button:hover {
+    border-color: var(--accent);
+}
+
+.controls3d {
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+
+.stage3d {
+    background: var(--bg);
+    cursor: default;
+}
+
+.stage3d canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    outline: none;
+}
+
+dl.facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 10px;
+    margin: 0 0 8px;
+}
+
+dl.facts dd {
+    margin: 0;
+}
+
+.hint {
+    margin: 6px 0 0;
+}

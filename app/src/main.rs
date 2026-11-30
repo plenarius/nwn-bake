@@ -11,6 +11,7 @@
 //! - `start_job`, `cancel_job`, `jobs`: the job queue ([`mod@jobs`]); each area done is a `job-area` event, each stage of one a
 //!   `job-stage` event, and a job ended a `job` event.
 //! - `publish`: a job that writes the static site ([`mod@publish`]).
+//! - A job of kind `area3d` bakes areas in 3D for screen 5 ([`mod@area3d`]).
 //!
 //! `nwn-bake-app <module>` opens that module at the start. The page reads the pictures from the app's cache folder through
 //! Tauri's asset protocol.
@@ -18,6 +19,7 @@
 // A window program on Windows: no console beside it.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod area3d;
 mod jobs;
 mod module;
 mod publish;
@@ -176,6 +178,9 @@ fn start_job(app: tauri::State<'_, Shared>, spec: jobs::Spec) -> Result<jobs::St
 
 fn start(app: &Shared, spec: jobs::Spec) -> anyhow::Result<jobs::State> {
     let opened = lock(&app.module).clone().ok_or_else(|| anyhow::anyhow!("no module is open"))?;
+    if spec.kind == jobs::Kind::Area3d {
+        return area3d::start(app, opened, &spec);
+    }
     let s = lock(&app.settings).clone();
     let id = app.next.fetch_add(1, Ordering::SeqCst) + 1;
     let out = match (&spec.kind, &spec.dest) {
