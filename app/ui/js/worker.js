@@ -5,8 +5,10 @@
 // request a run, the request on stdin and its answer on stdout, the requests being `serve`'s (docs/serve.md). It answers the same
 // calls as the desktop's commands (engine.js).
 //
-// Not yet run: the WASI entry point is being written alongside this page. What it assumes, to check when it lands:
-// - the program is `nwn-bake.wasm` beside the page, started as `nwn-bake wasi` (ENTRY);
+// Not yet run against the program: `nwn-bake wasi-request` (docs/serve.md, "One request a run") landed while this page was
+// written. What it assumes:
+// - the program is `nwn-bake.wasm` (scripts/build-wasm.sh) beside the page, started as `nwn-bake wasi-request --root /game`
+//   (with `--user /user` when a user folder was picked): under WASI the game is only where --root says;
 // - the game folder the visitor picks is the preopen `/game` (NWN_ROOT), the user folder `/user` (NWN_HOME), the module
 //   `/picked/<n>/<name>`, the output folders `/out/<job>` and the cache `/cache`;
 // - `{"module_info": {"module": path}}` answers screen 1's data (`app/src/module.rs`'s Info). serve has no such request yet:
@@ -15,7 +17,7 @@
 
 import { ConsoleStdout, Directory, File, OpenFile, PreopenDirectory, WASI } from '../vendor/browser_wasi_shim/index.js';
 
-const ENTRY = ['nwn-bake', 'wasi'];
+const ENTRY = ['nwn-bake', 'wasi-request', '--root', '/game'];
 const enc = new TextEncoder();
 
 /** A file of a picked folder, read whole the first time nwn-bake opens it. */
@@ -95,7 +97,8 @@ async function request(req) {
         new PreopenDirectory('/cache', state.cache.contents),
     ];
     const env = ['NWN_ROOT=/game', 'NWN_HOME=/user', 'NWN_BAKE_JOBS=1', `NWN_BAKE_CACHE_MB=${state.settings.cache_mb}`];
-    const wasi = new WASI(ENTRY, env, fds, { debug: false });
+    const args = state.user ? [...ENTRY, '--user', '/user'] : ENTRY;
+    const wasi = new WASI(args, env, fds, { debug: false });
     const inst = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi.wasiImport });
     const code = wasi.start(inst);
     const answer = out.filter(l => l.trim()).at(-1);

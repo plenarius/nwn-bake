@@ -1,22 +1,23 @@
 // SPDX-FileCopyrightText: Copyright (C) 2026 plenarius
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The job queue: area pictures drawn by the library's batch ([`nwn_bake::iso::batch::run`]) on a thread of their own, one
-//! progress event per area from the batch's callback, and the `nwn-bake` command that would do the same.
+//! The job queue: area pictures drawn by the library's batch ([`nwn_bake::iso::batch::run_with`]) on a thread of their own, one
+//! progress event per area from the batch's callback and one per stage (the scene, each view, the files), and the `nwn-bake`
+//! command that would do the same.
 //!
 //! A job's request has the fields of `serve`'s `area_iso` request (`docs/serve.md`), so the page asks the desktop and the
-//! browser for the same thing. Cancelling sets a flag that the job's area source checks: the areas not yet started fail at once
-//! with "cancelled", and the areas being drawn finish. The library has no flag of its own for this yet (DESIGN-app.md, "Engine
-//! work"); when it has, [`Cancel`] is where it goes.
+//! browser for the same thing. Cancelling sets the library's flag ([`Cancel`]): the batch stops at its next check (before an
+//! area, after its scene, before each view, before its files), and the areas it stopped end as cancelled.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::{Context, Result};
+pub use nwn_bake::control::Cancel;
+use nwn_bake::control::{Control, Event};
 use nwn_bake::game::Game;
-use nwn_bake::iso::batch::{self, Action, AreaRequest, AreaResult, AreaSource, FileDigests};
-use nwn_bake::module::{AreaFiles, ModuleSource};
+use nwn_bake::iso::batch::{self, Action, AreaRequest, AreaResult, FileDigests};
+use nwn_bake::module::ModuleSource;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -95,6 +96,22 @@ pub struct Progress {
     pub seconds: batch::Seconds,
 }
 
+/// What the page shows for an area the batch stopped.
+pub const CANCELLED: &str = "cancelled";
+
+/// A stage of one area done (`job-stage`): the scene built, a view drawn, the files written.
+#[derive(Clone, Debug, Serialize)]
+pub struct StageDone {
+    /// The job.
+    pub id: u64,
+    /// The area's resref.
+    pub area: String,
+    /// The stage, as the library names it (`{"stage": "view", "view": "sw"}`).
+    pub stage: nwn_bake::control::Stage,
+    /// Its time in seconds.
+    pub seconds: f64,
+}
+
 impl Progress {
     /// The progress of `r`, the `done`th area of `total` in job `id`.
     pub fn of(id: u64, done: usize, total: usize, r: &AreaResult) -> Progress {
@@ -104,44 +121,11 @@ impl Progress {
             total,
             area: r.resref.clone(),
             action: r.action,
-            error: r.error.clone(),
+            // (A cancelled area has no error of its own; the page lists it with the failed ones, to draw again.)
+            error: if r.action == Action::Cancelled { Some(CANCELLED.into()) } else { r.error.clone() },
             manifest: r.manifest.clone(),
             seconds: r.seconds,
         }
-    }
-}
-
-/// The flag a job's areas check before they start.
-#[derive(Clone, Default)]
-pub struct Cancel(pub Arc<AtomicBool>);
-
-impl Cancel {
-    /// Asks the job to stop: the areas not yet started fail at once.
-    pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst);
-    }
-
-    /// Whether it was asked to stop.
-    pub fn cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
-    }
-}
-
-/// The module's areas, unless the job was cancelled.
-pub struct Source<'a> {
-    /// The module.
-    pub module: &'a ModuleSource,
-    /// The job's flag.
-    pub cancel: Cancel,
-}
-
-/// The error an area cancelled before it started fails with.
-pub const CANCELLED: &str = "cancelled";
-
-impl AreaSource for Source<'_> {
-    fn area(&self, resref: &str) -> Result<AreaFiles> {
-        anyhow::ensure!(!self.cancel.cancelled(), "{CANCELLED}");
-        self.module.area(resref)
     }
 }
 
@@ -267,24 +251,34 @@ pub fn command_line(c: &Command<'_>, request: &serde_json::Map<String, Value>) -
     w.join(" ")
 }
 
-/// Runs a job's batch: `report` is called once per area, from the thread that finished it.
+/// Runs a job's batch: `report` is called once per area and `stage` once per stage of each area, from the thread that did it.
 pub fn run(
     game: &Game,
     module: &ModuleSource,
     areas: &[String],
     job: &batch::Job,
     files: &FileDigests,
-    cancel: Cancel,
+    cancel: &Cancel,
     report: &(dyn Fn(Progress) + Sync),
+    stage: &(dyn Fn(StageDone) + Sync),
     id: u64,
 ) -> Result<Vec<AreaResult>> {
-    let source = Source { module, cancel };
     let count = AtomicUsize::new(0);
     let total = areas.len();
-    batch::run(game, &source, areas, job, Some(files), &|r| {
-        let n = count.fetch_add(1, Ordering::Relaxed) + 1;
-        report(Progress::of(id, n, total, r));
-    })
+    let told = |e: &Event<'_>| stage(StageDone { id, area: e.area.to_string(), stage: e.stage, seconds: e.seconds });
+    let control = Control { cancel: Some(cancel), stage: Some(&told) };
+    batch::run_with(
+        game,
+        module,
+        areas,
+        job,
+        Some(files),
+        &|r| {
+            let n = count.fetch_add(1, Ordering::Relaxed) + 1;
+            report(Progress::of(id, n, total, r));
+        },
+        &control,
+    )
 }
 
 #[cfg(test)]

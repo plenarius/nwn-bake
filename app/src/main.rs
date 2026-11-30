@@ -8,7 +8,8 @@
 //! - `status`: the game's folder and how it was found, the settings, the cache folder.
 //! - `pick`: a file or folder picker. `set_game`, `set_settings`: kept in the settings file ([`mod@settings`]).
 //! - `open_module`: screen 1 ([`mod@module`]); the game is opened with the module's haks and kept for its jobs.
-//! - `start_job`, `cancel_job`, `jobs`: the job queue ([`mod@jobs`]); each area done is a `job` event.
+//! - `start_job`, `cancel_job`, `jobs`: the job queue ([`mod@jobs`]); each area done is a `job-area` event, each stage of one a
+//!   `job-stage` event, and a job ended a `job` event.
 //! - `publish`: a job that writes the static site ([`mod@publish`]).
 //!
 //! `nwn-bake-app <module>` opens that module at the start. The page reads the pictures from the app's cache folder through
@@ -222,7 +223,7 @@ fn start(app: &Shared, spec: jobs::Spec) -> anyhow::Result<jobs::State> {
     };
     println!("job {id}: {}", state.command);
     lock(&app.jobs).push(state.clone());
-    let cancel = jobs::Cancel::default();
+    let cancel = jobs::Cancel::new();
     lock(&app.cancels).insert(id, cancel.clone());
     let app = app.clone();
     std::thread::Builder::new().name(format!("job {id}")).spawn(move || {
@@ -236,7 +237,10 @@ fn start(app: &Shared, spec: jobs::Spec) -> anyhow::Result<jobs::State> {
             }
             let _ = app.handle.emit("job-area", &p);
         };
-        let result = jobs::run(&opened.game, &opened.source, &areas, &job, &app.digests, cancel.clone(), &report, id);
+        let stage = |s: jobs::StageDone| {
+            let _ = app.handle.emit("job-stage", &s);
+        };
+        let result = jobs::run(&opened.game, &opened.source, &areas, &job, &app.digests, &cancel, &report, &stage, id);
         let site = match (&result, spec.kind) {
             (Ok(_), jobs::Kind::Publish) => {
                 let title = Path::new(&opened.info.path).file_stem().map_or_else(|| "Areas".into(), |n| n.to_string_lossy().into_owned());
@@ -249,7 +253,7 @@ fn start(app: &Shared, spec: jobs::Spec) -> anyhow::Result<jobs::State> {
             j.seconds = Some(started.elapsed().as_secs_f64());
             j.state = match (&result, &site) {
                 (Err(_), _) | (_, Some(Err(_))) => "failed",
-                _ if cancel.cancelled() => "cancelled",
+                _ if cancel.is_cancelled() => "cancelled",
                 _ => "done",
             };
             j.error = result.as_ref().err().map(|e| format!("{e:#}")).or_else(|| site.and_then(Result::err).map(|e| format!("{e:#}")));
@@ -261,7 +265,7 @@ fn start(app: &Shared, spec: jobs::Spec) -> anyhow::Result<jobs::State> {
     Ok(state)
 }
 
-/// Asks job `id` to stop: the areas not yet started fail as cancelled; those being drawn finish.
+/// Asks job `id` to stop: the batch stops at its next check, and the areas it stopped end as cancelled.
 #[tauri::command]
 fn cancel_job(app: tauri::State<'_, Shared>, id: u64) -> bool {
     lock(&app.cancels).get(&id).map(jobs::Cancel::cancel).is_some()

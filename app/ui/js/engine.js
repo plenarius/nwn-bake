@@ -68,7 +68,7 @@ class DesktopEngine {
         return this.core.invoke('publish', { dest, request });
     }
 
-    /** Calls `fn` with each `job-area` (an area done) or `job` (a job ended) event's payload. */
+    /** Calls `fn` with each `job-area` (an area done), `job-stage` (a stage of an area) or `job` (a job ended) event's payload. */
     on(name, fn) {
         this.event.listen(name, e => fn(e.payload));
     }

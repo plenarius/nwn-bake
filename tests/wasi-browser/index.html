@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <!-- SPDX-FileCopyrightText: Copyright (C) 2026 plenarius -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <html lang="en">
@@ -11,8 +11,8 @@
 <p>The browser build's test page (run.mjs): pick a folder, give a request (as <code>serve</code> takes them), and the worker runs
 <code>nwn-bake.wasm wasi-request</code> on it once.</p>
 <p><label>Folder <input id="folder" type="file" webkitdirectory multiple></label></p>
-<p><label>Seen by nwn-bake as <input id="mount" size="60" value="/game"></label></p>
-<p><label>Arguments <input id="args" size="60" value="--root /game"></label></p>
+<p><label>Seen by nwn-bake as <input id="mount" type="text" size="60" value="/game"></label></p>
+<p><label>Arguments <input id="args" type="text" size="60" value="--root /game"></label></p>
 <p><label>Request <textarea id="request" rows="4" cols="100"></textarea></label></p>
 <p><button id="run" type="button">Run</button></p>
 <pre id="answer" style="white-space: pre-wrap; word-break: break-all"></pre>

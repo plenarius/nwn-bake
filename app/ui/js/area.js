@@ -44,6 +44,13 @@ export class AreaScreen {
         this.pan = [0, 0];
         this.depths = new Map();
         page.jobs.onArea(p => this.progress(p));
+        // (Each stage of the area as the library reports it: the scene, then each view, then the files.)
+        page.engine.on('job-stage', e => {
+            if (e.id !== this.jobId || this.manifest) return;
+            const what =
+                e.stage.stage === 'view' ? `view ${e.stage.view} drawn` : e.stage.stage === 'scene' ? 'scene built' : 'files written';
+            this.say(`Drawing… ${what} (${e.seconds.toFixed(1)} s)`);
+        });
         page.jobs.onEnd(j => {
             if (j.id === this.jobId && j.state !== 'done' && !this.manifest) this.say(j.error ?? `the job ${j.state}`, true);
         });
