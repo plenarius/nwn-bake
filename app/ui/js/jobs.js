@@ -127,7 +127,9 @@ export class JobPanel {
                     save();
                 },
             },
-            h('label', {}, 'Areas at a time (--jobs) ', jobs, ` of ${this.page.status.cores} cores`),
+            this.page.engine.side === 'browser'
+                ? h('span', { class: 'muted' }, 'One area at a time: in a browser nwn-bake runs on one thread.')
+                : h('label', {}, 'Areas at a time (--jobs) ', jobs, ` of ${this.page.status.cores} cores`),
             h('label', {}, 'Model and texture caches, MiB (--cache-mb) ', mb),
             h('button', { type: 'submit' }, 'Save'),
             h(

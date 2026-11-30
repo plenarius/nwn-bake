@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2026 plenarius
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A module opened (screen 1): its haks in load order with those not found, its talk table, and its areas with their size,
+//! A module opened, as the app's screen 1 shows it (`serve`'s `module_info`): its haks in load order with those not found, its talk table, and its areas with their size,
 //! tileset, kind and the transitions that lead out of them.
 //!
 //! `area-iso`'s manifest has no doors, so they are read from each area's `.git` here, as `area-3d` reads its doors (the `Door
@@ -12,10 +12,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::game::Game;
+use crate::module::{AreaFiles, ModuleSource};
 use anyhow::Context;
 use mg_gff::Struct;
-use nwn_bake::game::Game;
-use nwn_bake::module::{AreaFiles, ModuleSource};
 use serde::Serialize;
 
 /// A hak of the module's list.
@@ -132,6 +132,19 @@ fn links(game: &Game, area: &AreaFiles) -> Vec<Link> {
         out.push(Link { kind: "trigger", tag: text(s, "Tag"), name: name(s), at, linked_to, to_area: None });
     }
     out
+}
+
+/// `serve`'s `module_info` request: the module (any form [`ModuleSource::open`] takes), with its own haks and talk table unless
+/// these are given.
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Request {
+    /// The module.
+    pub module: std::path::PathBuf,
+    /// The haks, first highest; by default the module's.
+    pub haks: Option<Vec<String>>,
+    /// The custom talk table, a name or a path; by default the module's.
+    pub tlk: Option<String>,
 }
 
 /// Reads what screen 1 shows of `source`, opened with `game`.

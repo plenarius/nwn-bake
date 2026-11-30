@@ -5,6 +5,7 @@
 // folder, a nasher project or one area file), the recent modules, then the module's haks in load order, its talk table and
 // its areas.
 
+import { browserGame, browserOpener } from './open-browser.js';
 import { fill, h, toast } from './dom.js';
 
 export class ModuleScreen {
@@ -15,9 +16,18 @@ export class ModuleScreen {
         page.onModule(() => this.render());
     }
 
+    /** Shown again: the browser's cache measured again (jobs on other screens fill it). */
+    show() {
+        this.measureCache?.();
+    }
+
     render() {
         const s = this.page.status;
-        fill(this.el, h('h2', {}, 'Open a module'), this.game(s), s.game.root ? this.opener(s) : null, this.contents());
+        // (In a browser the visitor picks folders and files: no paths to type, no recent list.)
+        const web = this.page.engine.side === 'browser';
+        const game = web ? browserGame(this, s) : this.game(s);
+        const opener = s.game.root ? (web ? browserOpener(this, s) : this.opener(s)) : null;
+        fill(this.el, h('h2', {}, 'Open a module'), game, opener, this.contents());
     }
 
     /** The game's folder: where it was found, or a form that asks for it. */
@@ -202,7 +212,7 @@ export class ModuleScreen {
         return h(
             'div',
             {},
-            h('h3', {}, m.path),
+            h('h3', {}, this.page.moduleName(m)),
             m.warnings.length
                 ? h(
                       'ul',

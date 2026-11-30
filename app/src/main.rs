@@ -7,10 +7,10 @@
 //!
 //! - `status`: the game's folder and how it was found, the settings, the cache folder.
 //! - `pick`: a file or folder picker. `set_game`, `set_settings`: kept in the settings file ([`mod@settings`]).
-//! - `open_module`: screen 1 ([`mod@module`]); the game is opened with the module's haks and kept for its jobs.
+//! - `open_module`: screen 1 (`nwn_bake::module_info`, as `serve`'s `module_info` answers it); the game is opened with the module's haks and kept for its jobs.
 //! - `start_job`, `cancel_job`, `jobs`: the job queue ([`mod@jobs`]); each area done is a `job-area` event, each stage of one a
 //!   `job-stage` event, and a job ended a `job` event.
-//! - `publish`: a job that writes the static site ([`mod@publish`]).
+//! - `publish`: a job that writes the static site (`nwn_bake::site`, as `serve`'s `site` writes it).
 //! - A job of kind `area3d` bakes areas in 3D for screen 5 ([`mod@area3d`]).
 //! - `update`, `install_update`: a newer release, offered in the bar and installed on the person's yes ([`mod@update`]).
 //! - `character_*`: screen 6 ([`mod@characters`]).
@@ -25,9 +25,7 @@
 mod area3d;
 mod characters;
 mod jobs;
-mod module;
 mod objects;
-mod publish;
 mod scene;
 mod settings;
 mod update;
@@ -52,7 +50,7 @@ struct Opened {
     path: PathBuf,
     source: Arc<ModuleSource>,
     game: Arc<Game>,
-    info: Arc<module::Info>,
+    info: Arc<nwn_bake::module_info::Info>,
 }
 
 struct App {
@@ -165,7 +163,7 @@ fn open(app: &App, path: &Path) -> anyhow::Result<Value> {
         &GameOptions { root: Some(root), user: s.user.clone(), haks: Haks::List(source.haks().to_vec()), tlk },
         &app.budget,
     )?;
-    let info = module::info(path, &source, &game);
+    let info = nwn_bake::module_info::info(path, &source, &game);
     println!("opened {} in {:.2} s: {} areas", path.display(), started.elapsed().as_secs_f64(), info.areas.len());
     let opened = Arc::new(Opened { path: path.to_path_buf(), source: Arc::new(source), game: Arc::new(game), info: Arc::new(info) });
     {
@@ -255,10 +253,7 @@ fn start(app: &Shared, spec: jobs::Spec) -> anyhow::Result<jobs::State> {
         };
         let result = jobs::run(&opened.game, &opened.source, &areas, &job, &app.digests, &cancel, &report, &stage, id);
         let site = match (&result, spec.kind) {
-            (Ok(_), jobs::Kind::Publish) => {
-                let title = Path::new(&opened.info.path).file_stem().map_or_else(|| "Areas".into(), |n| n.to_string_lossy().into_owned());
-                Some(publish::write_site(&out, &title, &opened.info))
-            }
+            (Ok(_), jobs::Kind::Publish) => Some(nwn_bake::site::write_site(&out, &nwn_bake::site::title_of(&opened.path), &opened.info)),
             _ => None,
         };
         let mut jobs = lock(&app.jobs);

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2026 plenarius
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The static site (screen 9, maps and areas): the batch layout `area-iso --all` writes (`webp/<view>/<area>.webp`,
+//! The static site (the app's Publish screen, `serve`'s `site`; maps and areas): the batch layout `area-iso --all` writes (`webp/<view>/<area>.webp`,
 //! `json/<area>.json`, `manifest.jsonl`, `index.json`), plus `index.html` (the atlas) and `areas/<area>.html`, one page per area
 //! with its views and its transitions as links (DESIGN-app.md, question 7). Each page carries its own data, so it works from
 //! `file://`, where a page can't fetch, as well as from any static host.
@@ -12,7 +12,7 @@ use std::path::Path;
 use anyhow::Result;
 use serde_json::{Value, json};
 
-use crate::module::Info;
+use crate::module_info::Info;
 
 /// The pages' stylesheet and script, the same for every site.
 const CSS: &str = include_str!("../site/site.css");
@@ -43,13 +43,36 @@ fn manifest(dest: &Path, area: &str) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(dest.join("json").join(format!("{area}.json"))).ok()?).ok()
 }
 
+/// `serve`'s `site` request: the pages of a site whose pictures `area_iso` requests (laid out as a tree) have written into `out`,
+/// with `manifest.jsonl` and `index.json` as `area-iso --all` writes them.
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Request {
+    /// The module the pictures are of.
+    pub module: std::path::PathBuf,
+    /// The site's folder.
+    pub out: std::path::PathBuf,
+    /// The title on its pages; by default the module's file name ([`title_of`]).
+    pub title: Option<String>,
+    /// The views drawn, as `area_iso` takes them (for the lines of an area with no pictures).
+    pub views: Option<Value>,
+    /// The areas that failed, and why.
+    #[serde(default)]
+    pub failed: std::collections::BTreeMap<String, String>,
+}
+
+/// The site's title for the module at `path`: its file name without the extension.
+pub fn title_of(path: &Path) -> String {
+    path.file_stem().map_or_else(|| "Areas".into(), |n| n.to_string_lossy().into_owned())
+}
+
 /// Writes `index.html`, `areas/<area>.html`, `site.css` and `site.js` into `dest`, where the batch has written the pictures.
 /// Answers how many area pages were written.
 pub fn write_site(dest: &Path, title: &str, info: &Info) -> Result<usize> {
     let areas_dir = dest.join("areas");
     std::fs::create_dir_all(&areas_dir)?;
-    nwn_bake::area3d::write_atomic(&dest.join("site.css"), CSS.as_bytes())?;
-    nwn_bake::area3d::write_atomic(&dest.join("site.js"), JS.as_bytes())?;
+    crate::area3d::write_atomic(&dest.join("site.css"), CSS.as_bytes())?;
+    crate::area3d::write_atomic(&dest.join("site.js"), JS.as_bytes())?;
     let mut cards = String::new();
     let mut pages = 0;
     for a in &info.areas {
@@ -99,7 +122,7 @@ pub fn write_site(dest: &Path, title: &str, info: &Info) -> Result<usize> {
             a.tiles[0],
             a.tiles[1]
         );
-        nwn_bake::area3d::write_atomic(&areas_dir.join(format!("{}.html", a.resref)), page(&name, "../", &body, Some(&data)).as_bytes())?;
+        crate::area3d::write_atomic(&areas_dir.join(format!("{}.html", a.resref)), page(&name, "../", &body, Some(&data)).as_bytes())?;
         pages += 1;
     }
     let body = format!(
@@ -108,7 +131,7 @@ pub fn write_site(dest: &Path, title: &str, info: &Info) -> Result<usize> {
         esc(title),
         info.areas.len()
     );
-    nwn_bake::area3d::write_atomic(&dest.join("index.html"), page(title, "", &body, None).as_bytes())?;
+    crate::area3d::write_atomic(&dest.join("index.html"), page(title, "", &body, None).as_bytes())?;
     Ok(pages)
 }
 

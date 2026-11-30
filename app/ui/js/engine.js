@@ -9,7 +9,7 @@
 //
 // Methods: status(), pick(what, title), setGame(root, user), setSettings({ jobs, cache_mb }), openModule(path),
 // startJob(spec), cancelJob(id), jobs(), publish(dest, request), character(what, args), on(event, fn), url(out, file),
-// bytes(out, file).
+// bytes(out, file); the browser's side also gameModule(path), cacheSize() and clearCache().
 // `spec` is { kind: 'atlas' | 'area' | 'publish', areas: [resref] or null for all, request: serve's area_iso fields }.
 //
 // Screens 7 and 8 (assets.js, scene.js) call `objects(what, args)`: `what` is one of OBJECT_CALLS. In the browser only the lists
@@ -118,8 +118,9 @@ class DesktopEngine {
     }
 }
 
-/** The browser's side: requests to worker.js, answered one at a time. Built against the WASI entry point's protocol (one
- *  request a run, `serve`'s requests); not yet run against it, since that entry point is being written alongside this page. */
+/** The browser's side: requests to worker.js, which runs nwn-bake built for WASI (`wasi-request`), answered one at a time. The
+ *  visitor picks the game folder and a module with the browser's own file fields (a folder is read a piece at a time as nwn-bake
+ *  asks, never copied); the pictures are kept in the site's private storage (OPFS) across visits. */
 class BrowserEngine {
     side = 'browser';
 
@@ -139,13 +140,22 @@ class BrowserEngine {
                 for (const fn of this.listeners.get(m.name) ?? []) fn(m.payload);
             } else if (m.kind === 'log') console.info(`nwn-bake: ${m.text}`);
         };
+        // (A site published as a zip comes back as a file to save.)
+        this.on('download', ({ name, blob }) => {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = name;
+            document.body.append(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+        });
     }
 
     call(what, ...args) {
         const id = ++this.next;
         return new Promise((resolve, reject) => {
             this.waiting.set(id, { resolve, reject });
-            // (Picked folders and files are handles, which a Worker can be given.)
             this.worker.postMessage({ kind: 'call', id, what, args });
         });
     }
@@ -154,25 +164,36 @@ class BrowserEngine {
         return this.call('status');
     }
 
-    /** A folder (the game's, a module's) through the browser's folder picker, or a file through a file field: what the worker
-     *  is given is the handle, and the path the page uses is the name the worker mounts it at. */
+    /** `what`: `game` or `user` (a folder), `module` (a `.mod` or `.nwm`), `module-folder` (a module folder or a nasher project)
+     *  or `save` (where to publish: a folder where the browser lets a page write one, else `zip`). Null when nothing is chosen. */
     async pick(what, title) {
-        if (what === 'module' || what === 'area') {
-            const file = await chooseFile(what === 'module' ? '.mod,.nwm,.erf' : '.are,.json', title);
-            return file ? this.call('mount-file', file) : null;
+        if (what === 'save') {
+            if (!globalThis.showDirectoryPicker) return 'zip';
+            try {
+                return this.call('save-folder', await globalThis.showDirectoryPicker({ mode: 'readwrite' }));
+            } catch (err) {
+                if (err?.name === 'AbortError') return null;
+                throw err;
+            }
         }
-        if (!globalThis.showDirectoryPicker) throw new Error('This browser has no folder picker: use Chrome, Edge or the app.');
-        try {
-            const dir = await globalThis.showDirectoryPicker({ mode: what === 'save' ? 'readwrite' : 'read' });
-            return this.call('mount-folder', dir, what);
-        } catch (err) {
-            if (err?.name === 'AbortError') return null;
-            throw err;
-        }
+        const folder = what !== 'module';
+        const files = await chooseFiles(folder ? null : '.mod,.nwm,.erf', title, folder);
+        if (!files?.length) return null;
+        if (!folder) return this.call('mount-module', files[0].name, [{ path: files[0].name, file: files[0] }]);
+        const name = files[0].webkitRelativePath.split('/')[0];
+        const list = files.map(f => ({ path: f.webkitRelativePath.split('/').slice(1).join('/'), file: f }));
+        if (what === 'module-folder') return this.call('mount-module', name, list);
+        return this.call('set-folder', what, name, list);
     }
 
-    setGame(root, user) {
-        return this.call('set-game', root, user || null);
+    /** One of the game's own modules, by its path in the game folder (`status().modules`). */
+    gameModule(path) {
+        return this.call('mount-game-module', path);
+    }
+
+    /** The folders are given when picked (`pick('game')`): nothing to set. */
+    async setGame() {
+        return (await this.status()).settings;
     }
 
     setSettings(s) {
@@ -195,8 +216,9 @@ class BrowserEngine {
         return this.call('jobs');
     }
 
+    /** `dest` is what `pick('save')` answered: a folder picked, or `zip`. */
     publish(dest, request) {
-        return this.call('start-job', { kind: 'publish', areas: null, request, dest });
+        return this.call('start-job', { kind: 'publish', areas: null, request, dest: dest || 'zip' });
     }
 
     character() {
@@ -215,22 +237,33 @@ class BrowserEngine {
     }
 
     async url(out, file) {
-        return URL.createObjectURL(new Blob([await this.bytes(out, file)]));
+        const type = file.endsWith('.png') ? 'image/png' : file.endsWith('.webp') ? 'image/webp' : '';
+        return URL.createObjectURL(new Blob([await this.bytes(out, file)], { type }));
     }
 
     bytes(out, file) {
         return this.call('read', join(out, file));
     }
+
+    /** What the cache in the site's private storage holds: `{ files, bytes, stored }`. */
+    cacheSize() {
+        return this.call('cache-size');
+    }
+
+    clearCache() {
+        return this.call('clear-cache');
+    }
 }
 
-/** A file from a file field the page makes for the moment; null when none is chosen. */
-function chooseFile(accept, title) {
+/** Files from a file field the page makes for the moment (a folder's, with `folder`); null when none are chosen. */
+function chooseFiles(accept, title, folder) {
     return new Promise(resolve => {
         const input = document.createElement('input');
         input.type = 'file';
-        input.accept = accept;
+        if (accept) input.accept = accept;
+        if (folder) input.webkitdirectory = true;
         input.title = title;
-        input.addEventListener('change', () => resolve(input.files?.[0] ?? null));
+        input.addEventListener('change', () => resolve(input.files ? [...input.files] : null));
         input.addEventListener('cancel', () => resolve(null));
         input.click();
     });

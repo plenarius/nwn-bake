@@ -124,7 +124,8 @@ of strings as `--mark` takes them, `"41.2,17.5,#ff8000"`), `layout` (`tree`, the
 Unknown fields are an error.
 
 - `area_iso` checks, and draws when it must, as a batch does, the views each on its own thread; it answers the area's manifest
-  (`area-iso.md`), with `action` (`current`, `cached` or `rendered`) and `manifest_path` added. It does not touch `manifest.jsonl`:
+  (`area-iso.md`), with `action` (`current`, `cached` or `rendered`), `manifest_path` and `seconds` (`check`, `scene`, `render`,
+  `write`: what each part took, 0 for a part that did not run) added. It does not touch `manifest.jsonl`:
   a line holding the manifest (as answered) can be appended to it, and a reader of `manifest.jsonl` takes such a line as one line
   per view.
 - `area_iso_key` answers `{"area", "quick_key", "key", "resources", "cached", "current"}`: whether the cache, and the output
@@ -144,6 +145,30 @@ fields are an error. It answers `{"areas": [...], "textures_written": n}`, each 
 `action`, `error`, `key`, `manifest`...). An area that fails is in the list with `action` `failed`; the request does not fail
 for it. The areas are baked several at a time, as many as `area-3d`'s default `--jobs`.
 
+**A module, as the app shows it:** `module_info` answers what NWN Bake's first screen shows (the desktop app reads the same,
+through `nwn_bake::module_info`).
+
+```json
+{"module_info": {"module": "/data/mymodule.mod"}}
+```
+
+`module` is anything `area-iso` takes; `haks` and `tlk` replace the module's own. The answer is `path`, `haks` (each `name` and
+whether it was `found`, in the module's order), `tlk` (the talk table the module names) and `tlk_path` (the file read), `areas`
+(each `resref`, `name`, `tileset`, `tiles` (width and height), `kind` (`surface`, `interior` or `underground`, from the `.are`'s
+flags), `links` (its doors and area transitions with a `LinkedTo`: `kind`, `tag`, `name`, `at` in metres, `linked_to`, and
+`to_area`, the area with an object of that tag) and `error` when it did not read), and `warnings`.
+
+**A site:** `site` writes the static site of a module (NWN Bake's Publish screen) into `out`, over the pictures `area_iso`
+requests have written there (laid out as a tree): `manifest.jsonl` and `index.json` as `area-iso --all` writes them,
+`index.html` (every area) and `areas/<area>.html` (each area's views and transitions), `site.css` and `site.js`.
+
+```json
+{"site": {"module": "/data/mymodule.mod", "out": "/data/site", "views": ["sw", "se", "ne", "nw", "top"], "failed": {"mine": "why"}}}
+```
+
+`title` (default: the module's file name), `views` (those drawn) and `failed` (the areas that failed, and why) are optional; an
+area with no manifest in `out` is listed as failed. It answers `{"ok": true, "pages": n}`.
+
 For areas, the game is opened once for each hak list and talk table (at most four kept), all of them within the one cache budget
 (`--cache-mb`), and the haks' digests are kept; the module
 is read again for each request, so a change to its files is seen at once (a nasher project is listed, well under a second for one of
@@ -161,17 +186,24 @@ ANSWER (else stdout; a file keeps it apart from anything else the program prints
 request needs is opened: an area request opens no character game and looks for no GPU. A request that fails is answered
 `{"error": "..."}` too, and the exit code is then 1.
 
+REQUEST may also be a JSON array of requests: they are answered in turn by one baker, as `serve` would answer them (each game
+opened once for them all, the haks' digests kept), and the answer is one line, the array of their answers. A request in it that
+fails is answered `{"error": "..."}` in its place; the exit code is 0. The browser's page sends an atlas's areas this way, a few
+at a time: opening the game for each area would take longer than checking that its pictures are current.
+
 Built for WASI (`scripts/build-wasm.sh`: `wasm32-wasip1`, without the `creature` feature), the requests that need no GPU work:
-`area_iso`, `area_iso_key`, `area_3d`, `textures_of` and `placeables_index`; the others answer that this build draws no
-characters, items, placeables or scenes. Under WASI the game is only where `--root` (and the user folder only where `--user`)
+`area_iso`, `area_iso_key`, `area_3d`, `module_info`, `site`, `textures_of` and `placeables_index`; the others answer that this
+build draws no characters, items, placeables or scenes. Under WASI the game is only where `--root` (and the user folder only where `--user`)
 says, in a folder the host has opened for it: no install is looked for. There are no threads (views and areas are done in turn),
 no memory maps and no process id. The pictures, `.glb` files, floors, textures, manifests and keys are byte for byte the native
 build's, but for one thing: the quick key holds the game files' times, and browser_wasi_shim 0.4.2 gives every file the time 0, so
 a quick key made in the browser differs (the exact key does not).
-`tests/wasi-browser/` is a test page that runs it in a Worker, and `run.mjs` there the proof in headless Chromium.
+`tests/wasi-browser/` is a test page that runs it in a Worker, and `run.mjs` there the proof in headless Chromium. NWN Bake's
+page runs it the same way in a browser (`app/ui/js/worker.js`; `scripts/pack-browser.sh` packs the page with it, and
+`tests/wasi-browser/app.mjs` drives that page as a visitor would).
 
 ## Versions
 
 The answers are the documented formats (the look, the manifest), and fields may be added to them; readers ignore fields they do not
 know. A request field that is not known is an error, and so is a request with none of `in`, `textures_of`, `placeables_index`,
-`placeable` (with `thumb`), `scene`, `area_iso`, `area_iso_key` or `area_3d`.
+`placeable` (with `thumb`), `scene`, `area_iso`, `area_iso_key`, `area_3d`, `module_info` or `site`.

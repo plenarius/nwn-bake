@@ -429,6 +429,40 @@ fn wasi_request_answers_one_request_as_serve_does() {
 }
 
 #[test]
+fn wasi_request_answers_an_array_and_the_apps_module_info_and_site() {
+    let f = fixture::write(&fixture::dir("cli-wasi-site"));
+    let out = f.base.join("site");
+    let area = |a: &str| serde_json::json!({ "area_iso": { "module": f.module_mod(), "area": a, "views": ["sw"], "out": out } });
+    // An array: one answer each, in order, the one that fails in its place; the exit code 0.
+    let reqs = serde_json::json!([area("fx_main"), area("fx_mark"), area("nowhere"), { "module_info": { "module": f.module_mod() } }]);
+    std::fs::write(f.base.join("batch.json"), reqs.to_string()).unwrap();
+    let a = &ok(&run(&f, &["wasi-request", s(&f.base.join("batch.json"))]))[0];
+    assert_eq!((a[0]["action"].as_str(), a[1]["action"].as_str()), (Some("rendered"), Some("rendered")));
+    assert!(a[0]["seconds"]["render"].as_f64().is_some_and(|t| t > 0.0), "{}", a[0]);
+    assert!(a[2]["error"].is_string());
+    // What the app's screen 1 shows: the haks found, every area with its size, tileset and kind.
+    let info = &a[3];
+    assert_eq!(info["haks"], serde_json::json!([{ "name": "fx_over", "found": true }, { "name": "fx_tiles", "found": true }]));
+    assert_eq!(info["areas"].as_array().map(Vec::len), Some(fixture::AREAS.len()));
+    let cave = info["areas"].as_array().unwrap().iter().find(|x| x["resref"] == "fx_cave").unwrap();
+    assert_eq!(
+        (cave["tiles"].clone(), cave["kind"].as_str(), cave["tileset"].as_str()),
+        (serde_json::json!([3, 2]), Some("underground"), Some("fx01"))
+    );
+    // The site over those pictures: two pages, the others listed as failed.
+    let site = serde_json::json!({ "site": { "module": f.module_mod(), "out": out, "views": ["sw"], "failed": { "fx_flat": "why" } } });
+    std::fs::write(f.base.join("site.json"), site.to_string()).unwrap();
+    assert_eq!(ok(&run(&f, &["wasi-request", s(&f.base.join("site.json"))]))[0], serde_json::json!({ "ok": true, "pages": 2 }));
+    for file in ["index.html", "areas/fx_main.html", "areas/fx_mark.html", "site.css", "site.js", "manifest.jsonl"] {
+        assert!(out.join(file).is_file(), "{file}");
+    }
+    let index: Value = serde_json::from_slice(&std::fs::read(out.join("index.json")).unwrap()).unwrap();
+    let status = |r: &str| index["areas"].as_array().unwrap().iter().find(|x| x["resref"] == r).map(|x| x["status"].clone());
+    assert_eq!((status("fx_main"), status("fx_flat")), (Some("ok".into()), Some("failed".into())));
+    let _ = std::fs::remove_dir_all(&f.base);
+}
+
+#[test]
 fn area_scene_tells_the_same_scene_for_every_form() {
     let f = fixture::write(&fixture::dir("cli-scene"));
     let mut digests = Vec::new();
