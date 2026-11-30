@@ -1,6 +1,9 @@
 # nwn-bake: the library (`nwn-bake/`) and the `nwn-bake` command (`nwn-bake-cli/`).
 [workspace]
-members = ["nwn-bake", "nwn-bake-cli"]
+# The library, the command, and the desktop app (app/, docs/DESIGN-app.md). The app needs WebKitGTK's development files on Linux,
+# so `cargo build` builds only the library and the command; the app builds when asked (`-p nwn-bake-app`, `--workspace`).
+members = ["nwn-bake", "nwn-bake-cli", "app"]
+default-members = ["nwn-bake", "nwn-bake-cli"]
 resolver = "3"
 
 [workspace.package]

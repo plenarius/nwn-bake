@@ -1,0 +1,35 @@
+# NWN Bake, the desktop app (docs/DESIGN-app.md): the library on worker threads inside a window. A member of the root workspace,
+# so one Cargo.lock, cargo-deny and cargo-about cover Tauri's crates; `cargo build` at the root still builds only the library and
+# the command (default-members).
+[package]
+name = "nwn-bake-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "NWN Bake: a module's areas as pictures, in a window, with the nwn-bake library inside it"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# WebP pictures, as the command writes them by default (the same keys as its runs). No `creature`: no screen needs a GPU yet.
+nwn-bake = { path = "../nwn-bake", features = ["webp"] }
+anyhow.workspace = true
+mg-gff.workspace = true
+mg-resman.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+
+[features]
+# The app's page built into the program, so `cargo build` makes a program that runs on its own (Tauri's CLI sets it as well).
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[lints]
+workspace = true

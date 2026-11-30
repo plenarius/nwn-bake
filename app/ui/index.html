@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<!-- SPDX-FileCopyrightText: Copyright (C) 2026 plenarius -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>NWN Bake</title>
+        <link rel="icon" href="icon.svg" type="image/svg+xml">
+        <link rel="stylesheet" href="app.css">
+        <script type="module" src="js/main.js"></script>
+    </head>
+    <body>
+        <header class="bar">
+            <strong class="brand">NWN Bake</strong>
+            <nav aria-label="Screens">
+                <a href="#module" data-screen="module">Module</a>
+                <a href="#atlas" data-screen="atlas">Atlas</a>
+                <a href="#area" data-screen="area">Area</a>
+                <a href="#publish" data-screen="publish">Publish</a>
+            </nav>
+            <span id="module-name" class="muted"></span>
+            <button type="button" id="jobs-toggle" class="jobs-toggle">Jobs <span id="jobs-count"></span></button>
+        </header>
+        <main>
+            <section id="screen-module" class="screen"></section>
+            <section id="screen-atlas" class="screen"></section>
+            <section id="screen-area" class="screen"></section>
+            <section id="screen-publish" class="screen"></section>
+        </main>
+        <aside id="jobs" class="jobs" hidden></aside>
+    </body>
+</html>

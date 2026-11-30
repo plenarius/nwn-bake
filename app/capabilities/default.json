@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The app's own page (ui/).",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "allow-status",
+    "allow-pick",
+    "allow-set-game",
+    "allow-set-settings",
+    "allow-open-module",
+    "allow-start-job",
+    "allow-cancel-job",
+    "allow-jobs",
+    "allow-publish"
+  ]
+}

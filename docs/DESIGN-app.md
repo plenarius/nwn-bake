@@ -1,6 +1,7 @@
 # Design: NWN Bake, nwn-bake as a desktop app
 
-Status: design, not built. Revision 3, 2026-11-29: written for the maintainer's review before any code; every
+Status: the first version is built (`app/`: screens 1, 2 and 3, the job queue and the site export, on the desktop; the
+browser side waits for the WASI entry point). Revision 3, 2026-11-29: written for the maintainer's review before any code; every
 [question](#decisions) decided the same day.
 
 A signed desktop app that opens a module and shows it: every area as a picture and in 3D, every character, item and placeable,
