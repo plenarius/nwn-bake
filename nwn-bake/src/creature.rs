@@ -59,29 +59,45 @@ impl<'a> Loader<'a> {
 }
 
 /// A device for the model loading: the real GPU if there is one, else a software adapter. `NWN_BAKE_SOFTWARE=1` goes straight to
-/// software.
+/// software. `WGPU_BACKEND` set leaves the choice to Moonglow's, which honours it.
+///
+/// Only Vulkan, Metal and Direct3D 12 adapters that are WebGPU-compliant are taken ([`pick_adapter`]): a program that also loads
+/// a webview (the app, on Linux through WebKitGTK) sees Mesa's OpenGL adapter as well, a downlevel one that wgpu's validation
+/// then fails, so it is never taken, and without a GPU the software Vulkan adapter (Mesa lavapipe) is.
 pub fn gpu() -> Option<Gpu> {
-    if !software_only()
-        && let Some(g) = Gpu::headless()
-    {
-        return Some(g);
+    if !software_only() && std::env::var_os("WGPU_BACKEND").is_some() {
+        return Gpu::headless();
     }
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::VULKAN,
-        ..wgpu::InstanceDescriptor::new_without_display_handle()
-    });
-    let adapter =
-        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions { force_fallback_adapter: true, ..Default::default() }))
-            .ok()?;
-    let features = adapter.features() & wgpu::Features::TEXTURE_COMPRESSION_BC;
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("nwn-bake"),
-        required_features: features,
-        required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
-        ..Default::default()
-    }))
-    .ok()?;
+    let backends = wgpu::Backends::PRIMARY;
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() });
+    let adapters = pollster::block_on(instance.enumerate_adapters(backends));
+    let found: Vec<(wgpu::AdapterInfo, bool)> =
+        adapters.iter().map(|a| (a.get_info(), a.get_downlevel_capabilities().is_webgpu_compliant())).collect();
+    let adapter = adapters.into_iter().nth(pick_adapter(&found, software_only())?)?;
+    let limits = wgpu::Limits::default().using_resolution(adapter.limits());
+    let descriptor = mg_render::backend::device_descriptor("nwn-bake", adapter.features(), limits);
+    let (device, queue) = pollster::block_on(adapter.request_device(&descriptor)).ok()?;
     Some(Gpu::new(device, queue))
+}
+
+/// The adapter [`gpu`] takes, of `adapters` (each with whether it is WebGPU-compliant): a GPU before a software one (a
+/// discrete, an integrated, then a virtual GPU), and never OpenGL or a downlevel adapter. With `software`, only a software one.
+pub fn pick_adapter(adapters: &[(wgpu::AdapterInfo, bool)], software: bool) -> Option<usize> {
+    use wgpu::{Backend, DeviceType};
+    let rank = |(a, compliant): &(wgpu::AdapterInfo, bool)| {
+        if !compliant || !matches!(a.backend, Backend::Vulkan | Backend::Metal | Backend::Dx12) {
+            return None;
+        }
+        let r = match a.device_type {
+            DeviceType::DiscreteGpu => 0,
+            DeviceType::IntegratedGpu => 1,
+            DeviceType::VirtualGpu => 2,
+            DeviceType::Other => 3,
+            DeviceType::Cpu => 4,
+        };
+        (!software || r == 4).then_some(r)
+    };
+    adapters.iter().enumerate().filter_map(|(i, a)| Some((rank(a)?, i))).min().map(|(_, i)| i)
 }
 
 /// The largest side of a texture in a baked scene. The HD textures are 2048 pixels (1 to 5 MB each as PNG, eight on one HD placeable) for a
@@ -700,4 +716,36 @@ fn bake_scene(
         missing_models: loader.missing(&composed.missing),
         missing_items: Vec::new(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pick_adapter;
+    use wgpu::{AdapterInfo, Backend, DeviceType};
+
+    fn a(device_type: DeviceType, backend: Backend, compliant: bool) -> (AdapterInfo, bool) {
+        (AdapterInfo::new(device_type, backend), compliant)
+    }
+
+    #[test]
+    fn mesa_opengl_is_never_taken_and_software_vulkan_is() {
+        // What a machine with no GPU shows a program that loads WebKitGTK: Mesa's OpenGL (llvmpipe) and lavapipe.
+        let seen =
+            [a(DeviceType::Cpu, Backend::Gl, false), a(DeviceType::Other, Backend::Gl, true), a(DeviceType::Cpu, Backend::Vulkan, true)];
+        assert_eq!(pick_adapter(&seen, false), Some(2));
+        assert_eq!(pick_adapter(&seen, true), Some(2));
+        assert_eq!(pick_adapter(&seen[..2], false), None);
+    }
+
+    #[test]
+    fn a_gpu_comes_before_software_and_software_only_takes_software() {
+        let seen = [
+            a(DeviceType::Cpu, Backend::Vulkan, true),
+            a(DeviceType::IntegratedGpu, Backend::Vulkan, true),
+            a(DeviceType::DiscreteGpu, Backend::Vulkan, false),
+            a(DeviceType::DiscreteGpu, Backend::Metal, true),
+        ];
+        assert_eq!(pick_adapter(&seen, false), Some(3));
+        assert_eq!(pick_adapter(&seen, true), Some(0));
+    }
 }

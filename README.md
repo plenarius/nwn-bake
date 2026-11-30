@@ -397,7 +397,7 @@ every Rust crate in the binary.
 The app is built with [Tauri](https://tauri.app/) (MIT or Apache-2.0). Its page includes
 `app/ui/vendor/browser_wasi_shim`: [browser_wasi_shim](https://github.com/bjorn3/browser_wasi_shim) 0.4.2 (npm
 `@bjorn3/browser_wasi_shim`, `dist/`), MIT or Apache-2.0, which runs nwn-bake's WebAssembly in the browser.
-Its 3D screen includes `app/ui/vendor/three`: [three.js](https://threejs.org/) r186 (npm `three` 0.186.0: `build/three.module.js`,
+Its 3D and characters screens include `app/ui/vendor/three`: [three.js](https://threejs.org/) r186 (npm `three` 0.186.0: `build/three.module.js`,
 `build/three.core.js` and, under `addons/`, `examples/jsm/`'s `OrbitControls.js`, `GLTFLoader.js`, `BufferGeometryUtils.js` and
 `SkeletonUtils.js`), MIT, the same release as the area editor's page.
 

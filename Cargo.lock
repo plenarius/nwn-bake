@@ -3138,8 +3138,11 @@ name = "nwn-bake-app"
 version = "0.7.2"
 dependencies = [
  "anyhow",
+ "mg-core",
  "mg-gff",
+ "mg-mdl",
  "mg-resman",
+ "mg-rules",
  "nwn-bake",
  "serde",
  "serde_json",

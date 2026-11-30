@@ -15,11 +15,14 @@ description = "NWN Bake: a module's areas as pictures, in a window, with the nwn
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# WebP pictures, as the command writes them by default (the same keys as its runs). No `creature`: no screen needs a GPU yet.
-nwn-bake = { path = "../nwn-bake", features = ["webp"] }
+# WebP pictures, as the command writes them by default (the same keys as its runs); `creature` for the characters screen.
+nwn-bake = { path = "../nwn-bake", features = ["webp", "creature"] }
 anyhow.workspace = true
+mg-core.workspace = true
 mg-gff.workspace = true
+mg-mdl.workspace = true
 mg-resman.workspace = true
+mg-rules.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
