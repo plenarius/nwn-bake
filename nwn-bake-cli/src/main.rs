@@ -503,6 +503,36 @@ enum Cmd {
     /// Areas as glTF (.glb) for the web, with a manifest each and their textures in one folder (docs/area-3d.md)
     #[command(name = "area-3d")]
     Area3d(Box<area3d::Area3dArgs>),
+    /// Two versions of a module, area by area: added, removed, changed (by the scene) and where (docs/compare.md)
+    Compare(Box<CompareArgs>),
+}
+
+/// `compare`'s arguments.
+#[derive(Args)]
+struct CompareArgs {
+    /// The first version (A): a .mod, a module folder, a nasher project, a module.ifo or one area file
+    #[arg(value_name = "A")]
+    a: PathBuf,
+    /// The second version (B), in any of the same forms
+    #[arg(value_name = "B")]
+    b: PathBuf,
+    /// A's haks, first highest, instead of its module's
+    #[arg(long, value_name = "A,B,C", value_parser = parse_haks)]
+    haks_a: Option<HakList>,
+    /// B's haks, first highest, instead of its module's
+    #[arg(long, value_name = "A,B,C", value_parser = parse_haks)]
+    haks_b: Option<HakList>,
+    /// For a nasher project (either side), its areas from this target instead of the one nasher packs by default
+    #[arg(long, value_name = "NAME")]
+    target: Option<String>,
+    /// The .git's placeables and doors
+    #[arg(long, value_name = "on|off", default_value = "on", value_parser = parse_on_off, action = clap::ArgAction::Set)]
+    objects: bool,
+    /// Areas compared at once [default: NWN_BAKE_JOBS, then half the cores]
+    #[arg(long, value_name = "N", value_parser = parse_jobs)]
+    jobs: Option<usize>,
+    #[command(flatten)]
+    game: GameArgs,
 }
 
 fn parse_tex(v: &str) -> Result<(String, String), String> {
@@ -804,6 +834,7 @@ fn run(command: Cmd) -> Result<i32> {
         Cmd::AreaIso(a) => return area_iso(*a).map(|failed| if failed > 0 { EXIT_AREA_FAILED } else { 0 }),
         Cmd::Area3d(a) => return area3d::run(*a).map(|failed| if failed > 0 { EXIT_AREA_FAILED } else { 0 }),
         Cmd::AreaScene(a) => return area_scene(&a).map(|()| 0),
+        Cmd::Compare(a) => return compare(&a).map(|failed| if failed > 0 { EXIT_AREA_FAILED } else { 0 }),
         Cmd::Serve { game } => return serve(&game).map(|()| 0),
         _ => {}
     }
@@ -943,7 +974,7 @@ fn run(command: Cmd) -> Result<i32> {
                 write(&out_dir.join(format!("{name}.png")), bytes)?;
             }
         }
-        Cmd::AreaIso(_) | Cmd::Area3d(_) | Cmd::AreaScene(_) | Cmd::Serve { .. } => unreachable!("handled above"),
+        Cmd::AreaIso(_) | Cmd::Area3d(_) | Cmd::AreaScene(_) | Cmd::Compare(_) | Cmd::Serve { .. } => unreachable!("handled above"),
     }
     Ok(0)
 }
@@ -1372,6 +1403,88 @@ fn area_iso(a: AreaIsoArgs) -> Result<usize> {
     Ok(failed)
 }
 
+/// `compare`: see `docs/compare.md`. Returns how many areas failed.
+fn compare(a: &CompareArgs) -> Result<usize> {
+    use std::io::Write;
+
+    use nwn_bake::compare::{self, Side, Status};
+    let jobs = jobs(a.jobs)?;
+    let user = a.game.user()?;
+    let budget = a.game.budget()?;
+    let started = Instant::now();
+    let open = |path: &Path, haks: &Option<HakList>, side: &str| -> Result<(nwn_bake::module::ModuleSource, Vec<String>)> {
+        // (A target names one project's; the other side may be a .mod.)
+        let target = a.target.as_deref().filter(|_| path.join("nasher.cfg").is_file() || path.ends_with("nasher.cfg"));
+        let source = nwn_bake::module::ModuleSource::open_target(path, target)
+            .with_context(|| format!("opening {side}, the module {}", path.display()))?;
+        for w in source.warnings() {
+            note!("{side}: module: {w}");
+        }
+        let haks = haks.clone().map_or_else(|| source.haks().to_vec(), |h| h.0);
+        Ok((source, haks))
+    };
+    let (source_a, haks_a) = open(&a.a, &a.haks_a, "A")?;
+    let (source_b, haks_b) = open(&a.b, &a.haks_b, "B")?;
+    let module_s = started.elapsed().as_secs_f64();
+    // (The scene has no names in it: no talk table. The same hak list on both sides is one game.)
+    let game_with = |haks: Vec<String>, side: &str| -> Result<Game> {
+        let options = GameOptions { root: a.game.root.clone(), user: user.clone(), haks: Haks::List(haks), tlk: Tlk::None };
+        let game = nwn_bake::game::open_in(&options, &budget)?;
+        if !game.missing_haks().is_empty() {
+            note!("{side}: haks not found: {}", game.missing_haks().join(", "));
+        }
+        Ok(game)
+    };
+    let game_a = game_with(haks_a.clone(), "A")?;
+    let game_b = if haks_b == haks_a { None } else { Some(game_with(haks_b, "B")?) };
+    let game_s = started.elapsed().as_secs_f64() - module_s;
+    let (na, nb) = (source_a.areas().len(), source_b.areas().len());
+    note!(
+        "A: {} ({}), B: {} ({}); {jobs} at a time (modules opened in {module_s:.2} s, games in {game_s:.2} s)",
+        a.a.display(),
+        areas_text(na),
+        a.b.display(),
+        areas_text(nb)
+    );
+    let count = std::sync::atomic::AtomicUsize::new(0);
+    let total = source_a
+        .areas()
+        .into_iter()
+        .chain(source_b.areas())
+        .map(|r| r.to_ascii_lowercase())
+        .collect::<std::collections::HashSet<_>>()
+        .len();
+    let report = |r: &compare::AreaChange| {
+        let n = count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        let status = serde_json::to_value(r.status).expect("a status is a plain enum, always JSON");
+        match (&r.status, &r.error) {
+            (Status::Failed, e) => note!("[{n}/{total}] {}: failed: {}", r.area, e.as_deref().unwrap_or("?")),
+            (Status::Changed, _) => {
+                note!("[{n}/{total}] {}: changed ({} changes, {} regions) in {:.2} s", r.area, r.changes.len(), r.regions.len(), r.seconds);
+            }
+            _ => note!("[{n}/{total}] {}: {} in {:.2} s", r.area, status.as_str().unwrap_or("?"), r.seconds),
+        }
+    };
+    let side_b = Side { source: &source_b, game: game_b.as_ref().unwrap_or(&game_a) };
+    let o = compare::Options { objects: a.objects, jobs };
+    let results = compare::compare(Side { source: &source_a, game: &game_a }, side_b, &o, &report)?;
+    let mut counts = std::collections::BTreeMap::new();
+    let mut stdout = std::io::stdout().lock();
+    for r in &results {
+        // (A reader that has gone, `| head` say, misses the rest of the lines; the run's result stands.)
+        let _ = writeln!(stdout, "{}", serde_json::to_string(r)?);
+        *counts.entry(serde_json::to_value(r.status)?.as_str().unwrap_or("?").to_string()).or_insert(0) += 1;
+    }
+    let by_files = results.iter().filter(|r| r.by == Some(compare::By::Files)).count();
+    note!(
+        "{} in {:.1} s: {} ({by_files} unchanged by their files alone, no scene built)",
+        areas_text(results.len()),
+        started.elapsed().as_secs_f64(),
+        counts.iter().map(|(k, v)| format!("{v} {k}")).collect::<Vec<_>>().join(", "),
+    );
+    Ok(results.iter().filter(|r| r.status == Status::Failed).count())
+}
+
 /// "1 area", "2 areas".
 fn areas_text(n: usize) -> String {
     if n == 1 { "1 area".to_string() } else { format!("{n} areas") }
@@ -1419,6 +1532,7 @@ mod tests {
                 Cmd::AreaIso(a) => a.game,
                 Cmd::Area3d(a) => a.game,
                 Cmd::AreaScene(a) => a.game,
+                Cmd::Compare(a) => a.game,
                 _ => unreachable!(),
             }
         };
@@ -1431,6 +1545,7 @@ mod tests {
             &["area-iso", "m.mod", "a", "--out", "o"],
             &["area-3d", "m.mod", "a", "--out", "o"],
             &["area-scene", "m.mod", "a"],
+            &["compare", "a.mod", "b.mod"],
         ] {
             let with = [args, &["--cache-mb", "64"]].concat();
             let g = game_args(parse(&with).unwrap_or_else(|e| panic!("{with:?}: {e}")).command);
@@ -1467,6 +1582,9 @@ mod tests {
             &["area-iso", "m.mod", "a", "--out", "o", "--shadow-length", "0"],
             &["area-3d", "m.mod", "a", "--out", "o", "--quality", "101"],
             &["area-3d", "m.mod", "a", "--out", "o", "--jobs", "0"],
+            &["compare", "a.mod"],
+            &["compare", "a.mod", "b.mod", "--jobs", "0"],
+            &["compare", "a.mod", "b.mod", "--objects", "maybe"],
         ] {
             let e = parse(bad).err().unwrap_or_else(|| panic!("{bad:?} parsed"));
             assert_eq!(e.exit_code(), EXIT_MISUSE, "{bad:?}: {e}");

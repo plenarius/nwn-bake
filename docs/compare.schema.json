@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/plenarius/nwn-bake/main/docs/compare.schema.json",
+  "title": "nwn-bake compare: a line of its output",
+  "description": "`nwn-bake compare A B` writes one JSON object a line to stdout, one line per area: A's areas in A's order, then the areas only B has. See compare.md. Fields not listed here may be added.",
+  "type": "object",
+  "required": [
+    "area",
+    "status",
+    "by",
+    "digest_a",
+    "digest_b",
+    "size_m",
+    "changes",
+    "regions",
+    "error",
+    "seconds"
+  ],
+  "properties": {
+    "area": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{0,16}$"
+    },
+    "status": {
+      "enum": [
+        "added",
+        "removed",
+        "unchanged",
+        "changed",
+        "failed"
+      ]
+    },
+    "by": {
+      "description": "How an unchanged or changed area was found to be so: files (the same GFF and the same game files, no scene built) or scene (both scenes built, digests compared). Null for the other statuses.",
+      "enum": [
+        "files",
+        "scene",
+        null
+      ]
+    },
+    "digest_a": {
+      "$ref": "#/$defs/digest"
+    },
+    "digest_b": {
+      "$ref": "#/$defs/digest"
+    },
+    "size_m": {
+      "description": "The area's size in metres along x and y: B's, or A's when it was removed.",
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/change"
+      }
+    },
+    "regions": {
+      "description": "Close-ups for area-iso --region: the changes' rectangles, 4 m larger on every side, those that overlap joined, clamped to the area.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rect"
+      }
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "seconds": {
+      "type": "number",
+      "minimum": 0
+    }
+  },
+  "$defs": {
+    "digest": {
+      "description": "A scene digest (area-scene's), hex; null when that side's scene was not built.",
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rect": {
+      "description": "A rectangle of the ground in game metres: x0, y0, x1, y1, south-west corner first.",
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "placed": {
+      "type": "object",
+      "required": [
+        "at",
+        "bearing"
+      ],
+      "properties": {
+        "at": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "bearing": {
+          "type": "number"
+        }
+      }
+    },
+    "change": {
+      "type": "object",
+      "required": [
+        "subject",
+        "what",
+        "rect"
+      ],
+      "properties": {
+        "subject": {
+          "enum": [
+            "area",
+            "tile",
+            "placeable",
+            "door"
+          ]
+        },
+        "what": {
+          "enum": [
+            "added",
+            "removed",
+            "moved",
+            "changed"
+          ]
+        },
+        "index_a": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "index_b": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "resref": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        },
+        "a": {
+          "$ref": "#/$defs/placed"
+        },
+        "b": {
+          "$ref": "#/$defs/placed"
+        },
+        "rect": {
+          "$ref": "#/$defs/rect"
+        }
+      }
+    }
+  }
+}

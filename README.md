@@ -191,6 +191,26 @@ and says what is in it: counts, timings, the floor's statistics, where the roof 
 the same inputs). A summary on stderr, one JSON line on stdout. Useful to see why an area is drawn as it is, and to check that a
 change leaves the scene alone.
 
+## Two versions of a module: `compare`
+
+```text
+nwn-bake compare <A> <B> [--haks-a a,b,c] [--haks-b a,b,c] [--target <name>] [--objects on|off] [--jobs <n>] [--root <game>] [--user <folder>]
+```
+
+Pairs the areas of two versions of a module by resref (each side any form `area-iso` takes, with its own hak list) and says which
+were added, removed, changed or left alone, and for a changed area which rectangles of the ground differ: tiles, placeables and
+doors moved, added, removed or drawn differently. An area is changed when its scene differs (`area-scene`'s digest); one whose
+`.are` and `.git` are the same, with the same haks on both sides, costs no scene build. One JSON line per area on stdout
+(`docs/compare.md`), a summary on stderr. Exit code 0 whatever changed; 3 when an area could not be compared.
+
+Each line's `regions` go straight to `area-iso --region`, and a moved object's two places to `--mark`, for a before and after
+close-up:
+
+```sh
+nwn-bake compare old.mod new.mod > changes.jsonl
+nwn-bake area-iso new.mod town --out after --view top --region 19.4,60.2,35.3,70 --mark 24.3,65,#ff0000 --mark 30.3,65,#00ff00
+```
+
 ## Several objects in one picture: `scene`
 
 ```text
@@ -294,6 +314,7 @@ system at once, so the process can look bigger than what it keeps.
 - `docs/area-3d.md`: areas as glTF (format `nwn-bake/area-3d`, version 2): the `.glb`'s nodes and axes, the textures, the floor file,
   the manifest and the keys. JSON Schema: `docs/area-3d.schema.json`.
 - `docs/scene.md`: a scene's spec and answer (`scene`, and `serve`'s `scene` request). JSON Schema: `docs/scene.schema.json`.
+- `docs/compare.md`: `compare`'s lines: what is compared, how, and what a change covers. JSON Schema: `docs/compare.schema.json`.
 - `docs/serve.md`: the `serve` protocol.
 - `docs/testing.md`: the tests, the fixture, the pictures' version and the golden tests on a real install.
 - `docs/DESIGN-app.md`: the design of NWN Bake, a desktop and browser app on the library: its screens and decisions. Not built yet.
