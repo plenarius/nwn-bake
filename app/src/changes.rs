@@ -224,7 +224,7 @@ fn word(p: &Path) -> String {
     jobs::word(&p.display().to_string())
 }
 
-/// The `nwn-bake compare` command that gives the same lines. Two hak folders have no single command (it reads one user folder).
+/// The `nwn-bake compare` command that gives the same lines; two hak folders are `--user-a` and `--user-b`.
 pub fn command_line(c: &Comparison, tolerance: Option<f32>, root: Option<&Path>) -> String {
     let [a, b] = &c.sides;
     let mut w = vec!["nwn-bake".to_string(), "compare".into(), word(&a.path), word(&b.path)];
@@ -235,7 +235,11 @@ pub fn command_line(c: &Comparison, tolerance: Option<f32>, root: Option<&Path>)
         w.extend(["--root".into(), word(r)]);
     }
     if a.user != b.user {
-        w.push("# A's haks from one user folder and B's from another: run it once with each --user".into());
+        for (option, user) in [("--user-a", &a.user), ("--user-b", &b.user)] {
+            if let Some(u) = user {
+                w.extend([option.into(), word(u)]);
+            }
+        }
     } else if let Some(u) = &a.user {
         w.extend(["--user".into(), word(u)]);
     }
