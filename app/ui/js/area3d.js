@@ -148,8 +148,11 @@ export class Area3dScreen {
     leadsTo(d) {
         const k = this.link(d);
         const to = k?.to_area ?? null;
+        if (to === this.resref) return h('span', {}, 'Leads elsewhere in this area');
         if (to) {
-            const name = this.page.area(to)?.name ?? to;
+            // Two areas can share a name (Chapter 1 has two "Beggar's Nest: Warehouse"): the resref tells them apart.
+            const own = this.page.area(to)?.name;
+            const name = own && own === this.page.area(this.resref)?.name ? `${own} (${to})` : (own ?? to);
             return h(
                 'span',
                 {},

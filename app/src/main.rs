@@ -26,6 +26,8 @@
 mod area3d;
 mod changes;
 mod characters;
+#[cfg(debug_assertions)]
+mod dev_ui;
 mod jobs;
 mod objects;
 mod scene;
@@ -352,6 +354,10 @@ fn character_save(file: String, folder: String) -> Result<String, String> {
 }
 
 fn main() {
+    #[allow(unused_mut, reason = "only a debug build swaps the page")]
+    let mut context = tauri::generate_context!();
+    #[cfg(debug_assertions)]
+    dev_ui::use_folder(&mut context);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -440,8 +446,10 @@ fn main() {
                     }
                 })
                 .build()?;
+            #[cfg(debug_assertions)]
+            dev_ui::watch(tauri_app.handle());
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("the app's window");
 }

@@ -392,6 +392,10 @@ links, REUSE and the secret scans, and Biome and html-validate for the app's pag
 standard. `scripts/app-smoke.sh` starts the app under Xvfb and saves a picture of its window;
 `scripts/installer-smoke.sh` installs a release installer and starts it on the fixture, as the release workflow does.
 
+The app builds its page (`app/ui/`) into the binary, so a page edit needs a rebuild of about 20 seconds. A debug build started
+with `NWN_BAKE_APP_UI=app/ui cargo run -p nwn-bake-app` reads the page from that folder instead, and reloads the window when a
+file in it changes. A file missing from the folder comes from the built-in page. Release builds ignore the variable.
+
 ## Credits
 
 nwn-bake is built on the [Moonglow Toolset](https://github.com/jadzziaa/moonglow-toolset) by **jadzziaa** (GPL-3.0), a module
