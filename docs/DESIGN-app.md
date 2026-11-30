@@ -1,8 +1,8 @@
 # Design: NWN Bake, nwn-bake as a desktop app
 
-Status: the first version is built (`app/`: screens 1, 2 and 3, the job queue and the site export, on the desktop; the
-browser side waits for the WASI entry point), and screen 6, characters, on the desktop. Revision 3, 2026-11-29: written for
-the maintainer's review before any code; every [question](#decisions) decided the same day.
+Status: built, not released. Revision 4, 2026-11-30: every screen is in `app/` and the page runs in a browser too ([What is
+built](#what-is-built)); no version with the app is tagged yet. Revisions 1 to 3, 2026-11-29: the design, written for the
+maintainer's review before any code, every [question](#decisions) decided the same day.
 
 A signed desktop app that opens a module and shows it: every area as a picture and in 3D, every character, item and placeable,
 and what changed between two versions. It turns any of them into files for a website. It is built on the `nwn-bake` library, so
@@ -138,6 +138,37 @@ The area batch calls back once per area (`area3d::batch::run`'s `done`), which i
 - Threads and memory as two settings (`--jobs`, `--cache-mb`), with the README's measurements beside them: a 32x32 area peaked
   at about 1.4 GB; a 40-thread batch of 1,338 areas at 21.5 GB.
 - **The command line:** every job shows the `nwn-bake` command that would do the same, to copy into a script or CI.
+
+## What is built
+
+Revision 4 records what landed on 2026-11-29 and 2026-11-30. Each screen is on the desktop; the browser column says what the
+page does on nwn-bake for WASI.
+
+| Part | Pull request | Browser |
+| --- | --- | --- |
+| Turntables in `scene` | #26 | no (GPU) |
+| Cancel and stage events (`nwn_bake::control`), `serve`'s `area_3d` | #27 | yes |
+| `compare`, two versions of a module | #28, #37 (`--user-a`, `--user-b`) | the library only |
+| `wasi-request` and the WASM build in CI | #29 | yes |
+| Screens 1, 2, 3, the job queue, Publish | #30 | yes (#35) |
+| Screen 5, 3D | #31 | yes |
+| Screen 6, characters, portraits and turntables; GPU adapter choice | #32 | a note: desktop only |
+| Installers, signing, in-app updates | #33 | not applicable |
+| Screens 7 and 8, the scene composer and the assets | #34 | assets' lists; the composer is desktop only |
+| The page in a browser: `module_info`, `site`, the OPFS cache, `scripts/pack-browser.sh` | #35 | yes |
+| Screen 4, changes, with a 1 mm tolerance in `compare` | #36 | a note: desktop only |
+| The particle flag in `placeables`; items a creature may not wear, named | #38 | yes |
+
+Still to do, none of it a new decision:
+
+- The first tagged release with the app: the signing, notarizing and updater steps run only on a tag.
+- Where the browser page is hosted. The CI artifact is ready for any static host; publishing it is the maintainer's call.
+- One shared list of screens, so a new screen adds a file and does not edit the navigation, the command registration and the
+  stylesheet that every other screen edits.
+- In the 3D screen, walking avoids walls but not placeables. In the characters screen, the 3D view is lit brighter than portraits,
+  and particle emitters are not drawn.
+- The scene composer edits on a 2D plan; a live 3D view is optional.
+- A real GPU, a real Mac and Windows have not run the app beyond CI: the 3D screen draws about 1,000 calls for a town.
 
 ## The first version
 
