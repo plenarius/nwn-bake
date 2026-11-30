@@ -7,6 +7,8 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>NWN Bake</title>
         <link rel="icon" href="icon.svg" type="image/svg+xml">
+        <!-- The theme before the first paint (theme.js), so a dark window never flashes light. -->
+        <script src="js/theme.js"></script>
         <link rel="stylesheet" href="app.css">
         <!-- three.js for the 3D screen (vendor/three, the area editor's page's release), loaded when that screen opens. -->
         <script type="importmap">
@@ -21,6 +23,7 @@
             <!-- The screens' links and sections are made from js/screens.js as the page starts. -->
             <nav class="screens" aria-label="Screens"></nav>
             <span id="module-name" class="muted"></span>
+            <label class="theme muted">Theme<select id="theme" aria-label="Theme"></select></label>
             <button type="button" id="jobs-toggle" class="jobs-toggle">Jobs <span id="jobs-count"></span></button>
         </header>
         <main></main>
