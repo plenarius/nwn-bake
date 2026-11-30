@@ -6,13 +6,16 @@ changes screen (`DESIGN-app.md`, screen 4): the list of changed areas, and close
 area.
 
 ```text
-nwn-bake compare <A> <B> [--haks-a a,b,c] [--haks-b a,b,c] [--target <name>] [--objects on|off] [--jobs <n>] [--root <game>] [--user <folder>]
+nwn-bake compare <A> <B> [--haks-a a,b,c] [--haks-b a,b,c] [--user-a <folder>] [--user-b <folder>] [--target <name>] [--objects on|off] [--jobs <n>] [--root <game>] [--user <folder>]
 ```
 
 - `A` and `B` are anything `area-iso` takes: a `.mod`, a module folder, a nasher project, a `module.ifo` or one area file. The two
   may be different forms (a `.mod` against the nasher project it was packed from).
 - `--haks-a` and `--haks-b` replace each side's own hak list, for one module before and after a hak rebuild. The same list on both
   sides opens the game once.
+- `--user-a` and `--user-b` give each side its own user folder (`hak/`, `override/`), for one module against two hak folders.
+  Either defaults to the shared one (`--user`, else `NWN_BAKE_USER`, else `NWN_HOME`). The same list and folder on both sides
+  open the game once.
 - `--target` names a nasher project's target, on whichever side is a nasher project.
 - `--objects off` leaves the `.git`'s placeables and doors out of the scenes, as in `area-iso`.
 - `--jobs` is how many areas are compared at once (default `NWN_BAKE_JOBS`, then half the cores).

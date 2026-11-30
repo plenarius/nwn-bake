@@ -208,13 +208,14 @@ change leaves the scene alone.
 ## Two versions of a module: `compare`
 
 ```text
-nwn-bake compare <A> <B> [--haks-a a,b,c] [--haks-b a,b,c] [--target <name>] [--objects on|off] [--jobs <n>] [--root <game>] [--user <folder>]
+nwn-bake compare <A> <B> [--haks-a a,b,c] [--haks-b a,b,c] [--user-a <folder>] [--user-b <folder>] [--target <name>] [--objects on|off] [--jobs <n>] [--root <game>] [--user <folder>]
 ```
 
-Pairs the areas of two versions of a module by resref (each side any form `area-iso` takes, with its own hak list) and says which
-were added, removed, changed or left alone, and for a changed area which rectangles of the ground differ: tiles, placeables and
-doors moved, added, removed or drawn differently. An area is changed when its scene differs (`area-scene`'s digest); one whose
-`.are` and `.git` are the same, with the same haks on both sides, costs no scene build. One JSON line per area on stdout
+Pairs the areas of two versions of a module by resref (each side any form `area-iso` takes, with its own hak list and, with
+`--user-a` and `--user-b`, its own user folder) and says which were added, removed, changed or left alone, and for a changed area
+which rectangles of the ground differ: tiles, placeables and doors moved, added, removed or drawn differently. An area is changed
+when its scene differs (`area-scene`'s digest); one whose `.are` and `.git` are the same, with the same haks on both sides, costs
+no scene build. One JSON line per area on stdout
 (`docs/compare.md`), a summary on stderr. Exit code 0 whatever changed; 3 when an area could not be compared.
 
 Each line's `regions` go straight to `area-iso --region`, and a moved object's two places to `--mark`, for a before and after

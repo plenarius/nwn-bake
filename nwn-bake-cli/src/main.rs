@@ -550,6 +550,12 @@ struct CompareArgs {
     /// B's haks, first highest, instead of its module's
     #[arg(long, value_name = "A,B,C", value_parser = parse_haks)]
     haks_b: Option<HakList>,
+    /// A's user folder (its haks and override/), instead of the shared one [default: the shared one, as --user]
+    #[arg(long, value_name = "DIR")]
+    user_a: Option<PathBuf>,
+    /// B's user folder, instead of the shared one [default: the shared one, as --user]
+    #[arg(long, value_name = "DIR")]
+    user_b: Option<PathBuf>,
     /// For a nasher project (either side), its areas from this target instead of the one nasher packs by default
     #[arg(long, value_name = "NAME")]
     target: Option<String>,
@@ -1559,6 +1565,12 @@ fn compare(a: &CompareArgs) -> Result<usize> {
     use nwn_bake::compare::{self, Side, Status};
     let jobs = jobs(a.jobs)?;
     let user = a.game.user()?;
+    let side_user = |given: &Option<PathBuf>, flag: &str| -> Result<Option<PathBuf>> {
+        let Some(p) = given else { return Ok(user.clone()) };
+        anyhow::ensure!(p.is_dir(), "{}: no such folder (the user folder, from {flag})", p.display());
+        Ok(Some(p.clone()))
+    };
+    let (user_a, user_b) = (side_user(&a.user_a, "--user-a")?, side_user(&a.user_b, "--user-b")?);
     let budget = a.game.budget()?;
     let started = Instant::now();
     let open = |path: &Path, haks: &Option<HakList>, side: &str| -> Result<(nwn_bake::module::ModuleSource, Vec<String>)> {
@@ -1575,17 +1587,17 @@ fn compare(a: &CompareArgs) -> Result<usize> {
     let (source_a, haks_a) = open(&a.a, &a.haks_a, "A")?;
     let (source_b, haks_b) = open(&a.b, &a.haks_b, "B")?;
     let module_s = started.elapsed().as_secs_f64();
-    // (The scene has no names in it: no talk table. The same hak list on both sides is one game.)
-    let game_with = |haks: Vec<String>, side: &str| -> Result<Game> {
-        let options = GameOptions { root: a.game.root.clone(), user: user.clone(), haks: Haks::List(haks), tlk: Tlk::None };
+    // (The scene has no names in it: no talk table. The same hak list and user folder on both sides is one game.)
+    let game_with = |user: Option<PathBuf>, haks: Vec<String>, side: &str| -> Result<Game> {
+        let options = GameOptions { root: a.game.root.clone(), user, haks: Haks::List(haks), tlk: Tlk::None };
         let game = nwn_bake::game::open_in(&options, &budget)?;
         if !game.missing_haks().is_empty() {
             note!("{side}: haks not found: {}", game.missing_haks().join(", "));
         }
         Ok(game)
     };
-    let game_a = game_with(haks_a.clone(), "A")?;
-    let game_b = if haks_b == haks_a { None } else { Some(game_with(haks_b, "B")?) };
+    let game_a = game_with(user_a.clone(), haks_a.clone(), "A")?;
+    let game_b = if haks_b == haks_a && user_b == user_a { None } else { Some(game_with(user_b, haks_b, "B")?) };
     let game_s = started.elapsed().as_secs_f64() - module_s;
     let (na, nb) = (source_a.areas().len(), source_b.areas().len());
     note!(
