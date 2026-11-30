@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: Copyright (C) 2026 plenarius
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The page: its screens (`#module`, `#atlas`, `#area/<resref>`, `#area3d/<resref>`, `#publish`, `#characters`), the job
-// panel, and what they share (the engine, the open module, the app's status).
+// The page: its screens (`#module`, `#atlas`, `#area/<resref>`, `#area3d/<resref>`, `#publish`, `#characters`,
+// `#changes`), the job panel, and what they share (the engine, the open module, the app's status).
 
 import { AreaScreen } from './area.js';
 import { Area3dScreen } from './area3d.js';
 import { AssetsScreen } from './assets.js';
 import { AtlasScreen } from './atlas.js';
+import { ChangesScreen } from './changes.js';
 import { CharacterScreen } from './characters.js';
 import { h } from './dom.js';
 import { createEngine } from './engine.js';
@@ -66,6 +67,7 @@ const screens = {
     characters: new CharacterScreen(page, document.getElementById('screen-characters')),
     scene: new SceneScreen(page, document.getElementById('screen-scene')),
     assets: new AssetsScreen(page, document.getElementById('screen-assets')),
+    changes: new ChangesScreen(page, document.getElementById('screen-changes')),
 };
 page.screens = screens;
 
@@ -96,6 +98,7 @@ async function start() {
     if (page.status.module) page.setModule(page.status.module);
     else if (page.status.start_module && page.status.game.root) await screens.module.open(page.status.start_module);
     show();
+    if (page.status.start_compare) screens.changes.run(page.status.start_compare);
 }
 
 start();

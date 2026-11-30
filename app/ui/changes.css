@@ -1,0 +1,203 @@
+/* SPDX-FileCopyrightText: Copyright (C) 2026 plenarius */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Screen 4, changes (js/changes.js). The rings' colours are the app's (app/src/changes.rs, OLD and NEW). */
+
+.compare-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.compare-form label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.compare-form .field-name {
+    min-width: 110px;
+}
+
+.compare-form select {
+    max-width: 640px;
+}
+
+.counts {
+    font-weight: 600;
+    margin: 4px 0 8px;
+}
+
+.changes-body {
+    flex: 1 1 0;
+    min-height: 240px;
+    display: flex;
+    gap: 12px;
+}
+
+.changes-body .scroll {
+    max-height: none;
+}
+
+.change-list {
+    width: 300px;
+    flex: none;
+}
+
+.change-detail {
+    flex: 1;
+    min-width: 0;
+}
+
+ul.changes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+ul.changes li {
+    display: flex;
+    flex-direction: column;
+    padding: 4px 8px;
+    border-left: 3px solid transparent;
+}
+
+ul.changes li.on {
+    background: var(--panel);
+    border-left-color: var(--accent);
+}
+
+ul.changes li small {
+    color: var(--muted);
+}
+
+ul.changes li.status-changed small {
+    color: var(--text);
+}
+
+ul.changes li.status-added strong {
+    color: var(--good);
+}
+
+ul.changes li.status-removed strong,
+ul.changes li.status-failed strong {
+    color: var(--bad);
+}
+
+ul.changes button.link:disabled {
+    color: var(--text);
+    cursor: default;
+    text-decoration: none;
+}
+
+.swatch {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    vertical-align: middle;
+}
+
+.swatch.old {
+    background: #ff8000;
+}
+
+.swatch.new {
+    background: #1e90ff;
+}
+
+.slide-box {
+    width: fit-content;
+    min-width: 420px;
+    max-width: min(100%, 900px);
+}
+
+.slide-labels,
+.pair-labels {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-weight: 600;
+    max-width: 900px;
+}
+
+.slider {
+    position: relative;
+    background: var(--panel);
+    border: 1px solid var(--line);
+}
+
+.slider .slide-a {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+.slider .slide-b {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.slider .pending {
+    min-height: 200px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.slider .slide-b.pending {
+    display: none;
+}
+
+.slide-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--accent);
+    pointer-events: none;
+}
+
+.slide-box input[type="range"] {
+    width: 100%;
+}
+
+.close-up {
+    margin: 0 0 16px;
+    max-width: 900px;
+}
+
+.close-up .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.close-up .shot {
+    width: 100%;
+    height: auto;
+    background: var(--panel);
+    border: 1px solid var(--line);
+}
+
+.close-up .pending {
+    min-height: 140px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+}
+
+.close-up figcaption {
+    margin-top: 4px;
+}
+
+ul.changes button.link {
+    text-align: left;
+    padding: 0;
+}

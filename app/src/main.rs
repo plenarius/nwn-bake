@@ -15,6 +15,7 @@
 //! - `update`, `install_update`: a newer release, offered in the bar and installed on the person's yes ([`mod@update`]).
 //! - `character_*`: screen 6 ([`mod@characters`]).
 //! - `assets_*`: screen 8 ([`mod@objects`]); `scene_*`: screen 7 ([`mod@scene`]).
+//! - `git_refs`, `start_compare`, `comparison`, `compare_pictures`, `save_png`: screen 4, changes ([`mod@changes`]).
 //!
 //! `nwn-bake-app <module>` opens that module at the start. The page reads the pictures from the app's cache folder through
 //! Tauri's asset protocol.
@@ -23,6 +24,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod area3d;
+mod changes;
 mod characters;
 mod jobs;
 mod objects;
@@ -92,6 +94,8 @@ fn status(app: tauri::State<'_, Shared>) -> Value {
         "cores": std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
         "module": module,
         "start_module": app.start_module,
+        // (NWN_BAKE_APP_COMPARE starts a comparison at once, its spec as JSON: for the smoke test's pictures.)
+        "start_compare": std::env::var("NWN_BAKE_APP_COMPARE").ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()),
     })
 }
 
@@ -183,6 +187,7 @@ fn start_job(app: tauri::State<'_, Shared>, spec: jobs::Spec) -> Result<jobs::St
 }
 
 fn start(app: &Shared, spec: jobs::Spec) -> anyhow::Result<jobs::State> {
+    anyhow::ensure!(spec.kind != jobs::Kind::Compare, "a comparison starts with start_compare");
     let opened = lock(&app.module).clone().ok_or_else(|| anyhow::anyhow!("no module is open"))?;
     if spec.kind == jobs::Kind::Area3d {
         return area3d::start(app, opened, &spec);
@@ -380,6 +385,11 @@ fn main() {
             scene::scene_load,
             scene::scene_batch,
             scene::scene_batch_cancel,
+            changes::git_refs,
+            changes::start_compare,
+            changes::comparison,
+            changes::compare_pictures,
+            changes::save_png,
         ])
         .setup(|tauri_app| {
             let paths = tauri_app.path();
@@ -416,6 +426,7 @@ fn main() {
             tauri_app.manage(updates);
             tauri_app.manage(Arc::new(characters::Characters::default()));
             tauri_app.manage(Arc::new(objects::Objects::default()));
+            tauri_app.manage(Arc::new(changes::Store::default()));
             // (NWN_BAKE_APP_SCREEN opens a screen at once, `atlas` or `area/<resref>`: for the smoke test's pictures.)
             let screen = std::env::var("NWN_BAKE_APP_SCREEN").map_or_default(|s| format!("#{s}"));
             WebviewWindowBuilder::new(tauri_app, "main", WebviewUrl::App(format!("index.html{screen}").into()))

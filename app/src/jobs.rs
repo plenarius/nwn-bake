@@ -34,6 +34,8 @@ pub enum Kind {
     Publish,
     /// Areas in 3D (screen 5, [`crate::area3d`]).
     Area3d,
+    /// Two versions compared, or a changed area's pictures on both sides (screen 4, [`crate::changes`]).
+    Compare,
 }
 
 /// What the page asks for.
@@ -160,7 +162,7 @@ pub fn out_dir(cache_dir: &Path, module: &Path, kind: Kind, request: &serde_json
     let options = serde_json::to_vec(request).unwrap_or_default();
     let kind = match kind {
         Kind::Atlas => "atlas",
-        Kind::Area | Kind::Publish => "area",
+        Kind::Area | Kind::Publish | Kind::Compare => "area",
         Kind::Area3d => "3d",
     };
     cache_dir.join("out").join(short_id(module.as_os_str().as_encoded_bytes())).join(format!("{kind}-{}", short_id(&options)))

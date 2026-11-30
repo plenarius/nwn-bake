@@ -7,7 +7,7 @@
 
 import { copy, fill, h, toast } from './dom.js';
 
-const KINDS = { atlas: 'Atlas', area: 'Area', publish: 'Publish', area3d: '3D' };
+const KINDS = { atlas: 'Atlas', area: 'Area', publish: 'Publish', area3d: '3D', compare: 'Changes' };
 
 export class JobPanel {
     constructor(page, el) {
@@ -39,6 +39,8 @@ export class JobPanel {
     area(p) {
         const j = this.byId(p.id);
         j.done = Math.max(j.done, p.done);
+        // (A comparison learns its count of areas once both versions are open.)
+        if (p.total) j.total = p.total;
         if (p.error) j.failed.push([p.area, p.error]);
         for (const fn of this.areaFns) fn(p, j);
         this.later();
@@ -46,6 +48,7 @@ export class JobPanel {
 
     end(s) {
         const i = this.list.findIndex(j => j.id === s.id);
+        if (this.list[i]?.total) s.total = this.list[i].total;
         this.list[i] = s;
         if (s.state === 'failed') toast(`${KINDS[s.kind]} job failed: ${s.error ?? ''}`);
         for (const fn of this.endFns) fn(s);
@@ -143,7 +146,7 @@ export class JobPanel {
     }
 
     job(j) {
-        const total = j.areas.length;
+        const total = j.total ?? j.areas.length;
         const bar = h('progress', { max: total || 1, value: j.done, 'aria-label': 'Areas done' });
         const cancel =
             j.state === 'running'
@@ -161,7 +164,7 @@ export class JobPanel {
                 : null;
         const failed = j.failed.filter(([, e]) => e !== 'cancelled');
         const retry =
-            j.state !== 'running' && j.failed.length
+            j.state !== 'running' && j.failed.length && j.kind !== 'compare'
                 ? h(
                       'button',
                       {

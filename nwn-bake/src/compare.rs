@@ -284,7 +284,7 @@ fn same_files(a: &Game, b: &Game) -> bool {
 }
 
 /// One area, compared.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "one call site, each argument a plain part of the work")]
 fn one(
     a: Side<'_>,
     b: Side<'_>,
