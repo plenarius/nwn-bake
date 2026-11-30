@@ -221,9 +221,73 @@ pub fn solve(spec: &CameraSpec, points: &[Vec3], width: u32, height: u32) -> Res
     Ok(View { camera, framing })
 }
 
+/// The cameras of a turntable: `spec` (its `view` already a yaw, [`CameraSpec::turned`]) turned round its target by each of
+/// `turns` (degrees, counter-clockwise seen from above), framed to `points`. The target, the height and the distance (or an
+/// orthographic picture's scale) are the same in every frame: a distance or scale left out is the one that frames `points` from
+/// every turn, so the scene stays one size as it turns.
+pub fn turntable(spec: &CameraSpec, turns: &[f32], points: &[Vec3], width: u32, height: u32) -> Result<Vec<View>> {
+    let first = solve(spec, points, width, height)?;
+    let target = Vec3::from_array(first.framing.target);
+    let mut round = CameraSpec { target: Some(target.to_array()), position: None, view: None, ..spec.clone() };
+    if spec.position.is_some() {
+        // (A camera at a position is turned as one at its direction and distance from the target.)
+        let back = Vec3::from_array(first.framing.eye) - target;
+        round.yaw = back.y.atan2(back.x).to_degrees();
+        round.pitch = (back.z / back.length()).asin().to_degrees().clamp(-MAX_PITCH, MAX_PITCH);
+        round.distance = Some(back.length());
+    }
+    let at = |turn: f32, r: &CameraSpec| solve(&CameraSpec { yaw: r.yaw + turn, ..r.clone() }, points, width, height);
+    if round.orthographic {
+        if round.scale.is_none() {
+            let scales = turns.iter().map(|t| at(*t, &round).map(|v| v.framing.scale)).collect::<Result<Vec<_>>>()?;
+            round.scale = Some(scales.into_iter().fold(f32::MAX, f32::min));
+        }
+    } else if round.distance.is_none() {
+        let far = turns.iter().map(|t| at(*t, &round).map(|v| v.framing.eye)).collect::<Result<Vec<_>>>()?;
+        round.distance = Some(far.into_iter().map(|e| Vec3::from_array(e).distance(target)).fold(0.0, f32::max));
+    }
+    turns.iter().map(|t| at(*t, &round)).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_turntable_keeps_its_target_height_and_size_as_it_turns() {
+        let turns: Vec<f32> = (0..8).map(|i| i as f32 * 45.0).collect();
+        for spec in [
+            CameraSpec::default(),
+            CameraSpec { orthographic: true, ..Default::default() },
+            CameraSpec { position: Some([0.0, -10.0, 5.0]), target: Some([0.0, 0.0, 1.0]), ..Default::default() },
+        ] {
+            let views = turntable(&spec, &turns, &boxed(), 640, 480).unwrap();
+            assert_eq!(views.len(), 8);
+            let target = Vec3::from_array(views[0].framing.target);
+            let eye0 = Vec3::from_array(views[0].framing.eye);
+            for (v, turn) in views.iter().zip(&turns) {
+                // Every corner in the picture from every side, the scene one size.
+                for c in corners() {
+                    let [x, y] = v.project(c, 640, 480).unwrap();
+                    assert!((0.0..=640.0).contains(&x) && (0.0..=480.0).contains(&y), "{spec:?} at {turn}: {c} at {x}, {y}");
+                }
+                assert_eq!(v.framing.target, target.to_array());
+                assert!((v.framing.scale - views[0].framing.scale).abs() < 1e-3, "{spec:?} at {turn}");
+                let eye = Vec3::from_array(v.framing.eye);
+                assert!((eye.z - eye0.z).abs() < 1e-2, "the same height");
+                // The camera has gone `turn` degrees counter-clockwise round the target.
+                let (a, b) = ((eye0 - target).truncate(), (eye - target).truncate());
+                let turned = b.y.atan2(b.x) - a.y.atan2(a.x);
+                let off = (turned.to_degrees() - turn).rem_euclid(360.0);
+                assert!(off < 0.05 || off > 359.95, "{spec:?}: turned {} for {turn}", turned.to_degrees());
+            }
+        }
+        // The box is longer east to west: from the side it is framed further off than from the end, and the turntable keeps the
+        // furthest, so the long side still fits.
+        let from_south = solve(&CameraSpec::default(), &boxed(), 640, 480).unwrap();
+        let views = turntable(&CameraSpec::default(), &turns, &boxed(), 640, 480).unwrap();
+        assert!(views[2].framing.scale <= from_south.framing.scale + 1e-4);
+    }
 
     const BOX: (Vec3, Vec3) = (Vec3::new(-4.0, -1.0, 0.0), Vec3::new(4.0, 1.0, 2.0));
 

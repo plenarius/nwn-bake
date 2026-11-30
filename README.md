@@ -194,7 +194,7 @@ change leaves the scene alone.
 ## Several objects in one picture: `scene`
 
 ```text
-nwn-bake scene <spec.json|-> <out.png> [--items <dir>] [--strict-items] [--module <module>]
+nwn-bake scene <spec.json|-> <out.png|out.webp> [--frames-dir <dir>] [--items <dir>] [--strict-items] [--module <module>]
 ```
 
 Placeables (by `placeables.2da` row), models, creatures (`.utc`, `.bic`, nwn_gff's `.utc.json`, or described in the spec) and
@@ -214,6 +214,17 @@ first, the head included. `camera.view` puts the camera at the `front`, `back` o
 ```sh
 echo '{"objects": [{"character": {"race": "human", "phenotype": 3, "cloak": 1, "tail": 16}, "anim": "run", "t": 0.3}],
        "camera": {"view": "side", "pitch": 12}}' | nwn-bake scene - rider.png --user ~/nwn-home
+```
+
+### Turntables
+
+A spec's `turntable` turns the camera round its target over a number of frames, each object's animation playing with them if
+asked, and writes an animated WebP (`--frames-dir` keeps each frame as a PNG). The scene is built once and only the camera moves:
+36 frames take about twice one picture's time. See `docs/scene.md`, "Turntables".
+
+```sh
+echo '{"objects": [{"character": {"race": "elf", "cloak": 1}, "anim": "walk"}], "camera": {"view": "front", "pitch": 12},
+       "turntable": {"frames": 36, "delay": 80, "animate": true}}' | nwn-bake scene - walk.webp --frames-dir walk
 ```
 
 ## A baker that stays: `serve`

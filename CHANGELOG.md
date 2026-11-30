@@ -6,6 +6,10 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
 
 ## Unreleased
 
+- **`scene`: turntables.** A spec's `turntable` turns the camera round its target over a number of frames (optionally playing each
+  object's animation with them) and writes an animated WebP, the frames also as PNGs with `--frames-dir` (`frames_dir` in
+  `serve`). The scene is built once and only the camera moves, so 36 frames take about twice one picture's time instead of 36
+  times. Characters and scenes in NWN Bake need them; single pictures are unchanged.
 - **`scene`: a character described in the spec.** A `character` object is a race, a gender, a phenotype and what it wears (a
   cloak, a robe, armour parts and colours, a tail or a horse, wings), with no `.utc`: every body part left out is the race's first,
   the head included. Pictures of armour, cloaks and mounts needed a test creature built by hand each time, and one built with head

@@ -125,6 +125,9 @@ fn the_schema_and_the_checks_agree() {
             "camera": {"view": "side", "pitch": 12},
         }),
         serde_json::json!({"objects": [{"character": {"race": 6, "gender": 1}}], "camera": {"view": "back"}}),
+        serde_json::json!({"objects": [{"placeable": 3}], "turntable": {"frames": 36}}),
+        serde_json::json!({"objects": [{"placeable": 3, "anim": "walk"}],
+            "turntable": {"frames": 8, "degrees": -90, "delay": 40, "animate": true, "quality": 75, "lossless": true}}),
     ];
     for g in &good {
         let errors: Vec<String> = v.iter_errors(g).map(|e| format!("{e} at {}", e.instance_path())).collect();
@@ -149,6 +152,11 @@ fn the_schema_and_the_checks_agree() {
         serde_json::json!({"objects": [{"character": {"horse": 16}}]}),
         serde_json::json!({"objects": [{"character": {}}], "camera": {"view": "top"}}),
         serde_json::json!({"objects": [{"character": {}}], "camera": {"view": "front", "position": [0, -5, 2]}}),
+        serde_json::json!({"objects": [{"placeable": 3}], "turntable": {}}),
+        serde_json::json!({"objects": [{"placeable": 3}], "turntable": {"frames": 1}}),
+        serde_json::json!({"objects": [{"placeable": 3}], "turntable": {"frames": 4, "degrees": 0}}),
+        serde_json::json!({"objects": [{"placeable": 3}], "turntable": {"frames": 4, "delay": 0}}),
+        serde_json::json!({"objects": [{"placeable": 3}], "turntable": {"frames": 4, "fps": 10}}),
     ];
     for b in &bad {
         assert!(!v.is_valid(b), "the schema takes {b}");
@@ -206,4 +214,57 @@ fn a_character_names_what_is_not_there() {
         parts(&game, &spec(serde_json::json!({"objects": [{"character": {"race": "dragon"}}]})), &Items::game()).unwrap_err()
     );
     assert!(e.contains("object 0 (character dragon male, phenotype 0)") && e.contains("no racialtypes.2da row"), "{e}");
+}
+
+/// The share of `rgba`'s pixels that are not the background `bg`.
+fn drawn_share(rgba: &[u8], bg: [u8; 3]) -> f32 {
+    let px = rgba.as_chunks::<4>().0;
+    px.iter().filter(|p| p[..3] != bg).count() as f32 / px.len() as f32
+}
+
+#[test]
+fn a_turntable_turns_the_camera_round_a_scene_built_once() {
+    // (Drawn on the GPU, or Mesa lavapipe with NWN_BAKE_SOFTWARE=1; without either, there is nothing to draw with.)
+    let Some(gpu) = nwn_bake::creature::gpu() else {
+        eprintln!("no GPU and no software adapter: the turntable is not drawn");
+        return;
+    };
+    let (f, game, _dir) = kit("scene-turntable");
+    // A box, and the marker east of it: from the south the marker is right of the box, from the north left.
+    let objects = serde_json::json!([{"placeable": 0}, {"placeable": 1, "position": [2, 0, 0]}]);
+    let s = spec(serde_json::json!({"width": 96, "height": 64, "objects": objects, "turntable": {"frames": 4, "delay": 40}}));
+    let (drawn, frames) = nwn_bake::scene::draw(&game, &gpu, &s, &Items::game()).unwrap();
+    assert_eq!(frames.len(), 4);
+    assert_eq!(drawn.frames.len(), 4);
+    let bg = [0x1a, 0x1c, 0x24];
+    for (i, f) in frames.iter().enumerate() {
+        assert_eq!(f.len(), 96 * 64 * 4);
+        assert!(drawn_share(f, bg) > 0.05, "frame {i} has the scene in it");
+    }
+    assert_ne!(frames[0], frames[2], "the scene seen from the other side");
+    let marker = |i: usize| {
+        let v = &drawn.frames[i];
+        let one = spec(serde_json::json!({"width": 96, "height": 64, "objects": objects, "points": [[2, 0, 0.5]],
+            "camera": {"position": v.camera.eye, "target": v.camera.target}}));
+        let (once, mut pictures) = nwn_bake::scene::draw(&game, &gpu, &one, &Items::game()).unwrap();
+        (once.points[0].unwrap()[0], pictures.swap_remove(0))
+    };
+    let (south, picture) = marker(0);
+    let (north, _) = marker(2);
+    assert!(south > 48.0 && north < 48.0, "the marker right from the south ({south}), left from the north ({north})");
+    // The first frame is the one picture its camera takes, but for the last bits of the GPU's rounding.
+    let near = frames[0].iter().zip(&picture).filter(|(a, b)| a.abs_diff(**b) > 2).count();
+    assert!(near * 1000 < frames[0].len(), "{near} channels differ");
+    assert_eq!(drawn.frames[1].camera.target, drawn.camera.target, "it turns round one target");
+
+    // Written: an animated WebP of the four, and each a PNG.
+    let out = f.base.join("turntable.webp");
+    let dir = f.base.join("frames");
+    nwn_bake::scene::render(&game, &gpu, &s, &Items::game(), &out, Some(&dir)).unwrap();
+    let bytes = std::fs::read(&out).unwrap();
+    let anim = webp::AnimDecoder::new(&bytes).decode().unwrap();
+    assert_eq!(anim.len(), 4);
+    assert_eq!((&anim).into_iter().map(|f| f.get_time_ms()).collect::<Vec<_>>(), [40, 80, 120, 160]);
+    let pngs: Vec<String> = (0..4).map(|i| format!("{i:04}.png")).collect();
+    assert!(pngs.iter().all(|p| dir.join(p).is_file()), "{pngs:?}");
 }
