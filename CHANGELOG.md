@@ -15,6 +15,15 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
   Windows, one universal `.dmg` on macOS, an AppImage and a `.deb` on Linux, signed with the command's identities, each installed
   and started on the fixture in CI (`scripts/installer-smoke.sh`). The app reads `latest.json` on the newest release and offers a
   newer version in its bar, installing it only on a yes, after checking its signature. The command's archives are unchanged.
+- **NWN Bake: the characters screen (desktop).** A `.bic` or `.utc` (or nwn_gff's `.utc.json`), a creature blueprint of the open
+  module, or a character described as `scene`'s `character` object, in 3D from `look`'s parts with a vendored three.js. A body or
+  armour part changed makes only that part's file; a colour changed is drawn at once in the page from the PLT and the palettes.
+  Animations and a time slider, the equipped items not found by slot with where they were looked for, and portraits (head, bust
+  or full; transparent or a colour; four lights) as PNG and turntables as animated WebP through `scene`, a turntable cut to the
+  character's turning silhouette instead of the frame that fits it from every side. Particle emitters are not drawn in the 3D view.
+- **Characters: the GPU adapter.** `creature::gpu()` takes only Vulkan, Metal and Direct3D 12 adapters that are WebGPU-compliant,
+  a GPU before the software one (`creature::pick_adapter`). A program that also loads a webview saw Mesa's OpenGL adapter, which
+  it took and wgpu then failed to validate; CI's Linux tests no longer need `NWN_BAKE_SOFTWARE=1` round it.
 - **The browser build: `nwn-bake wasi-request`.** One request (as `serve` takes them) a run, from a file or stdin, its answer to a
   file or stdout, for NWN Bake's page to run in a Worker on the visitor's own game folder. `scripts/build-wasm.sh` builds it for
   WASI without the `creature` feature, and CI keeps `nwn-bake.wasm`. Under WASI the game is only where `--root` says (no install

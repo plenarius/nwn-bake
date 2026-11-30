@@ -167,7 +167,7 @@ pub fn out_dir(cache_dir: &Path, module: &Path, kind: Kind, request: &serde_json
 }
 
 /// A shell word: as it is when it needs no quotes, else in single quotes.
-fn word(s: &str) -> String {
+pub fn word(s: &str) -> String {
     if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:,=@+#".contains(c)) {
         s.to_string()
     } else {

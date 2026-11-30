@@ -134,9 +134,4 @@ jobs:
       - name: Build
         run: cargo test --workspace --locked --no-run
       - name: Test
-        # (On Linux the app's WebKitGTK brings Mesa's OpenGL, whose downlevel adapter can't draw the GPU tests: they take the
-        # software Vulkan adapter, or skip, as they did before it was installed.)
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then export NWN_BAKE_SOFTWARE=1; fi
-          cargo test --workspace --locked --no-fail-fast
+        run: cargo test --workspace --locked --no-fail-fast

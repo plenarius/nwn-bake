@@ -8,7 +8,8 @@
 //   (docs/serve.md). The page then needs no app: it loads as a plain static page.
 //
 // Methods: status(), pick(what, title), setGame(root, user), setSettings({ jobs, cache_mb }), openModule(path),
-// startJob(spec), cancelJob(id), jobs(), publish(dest, request), on(event, fn), url(out, file), bytes(out, file).
+// startJob(spec), cancelJob(id), jobs(), publish(dest, request), character(what, args), on(event, fn), url(out, file),
+// bytes(out, file).
 // `spec` is { kind: 'atlas' | 'area' | 'publish', areas: [resref] or null for all, request: serve's area_iso fields }.
 
 /** The engine for this page: the desktop's when the app's bridge is there, else the browser's. */
@@ -66,6 +67,11 @@ class DesktopEngine {
 
     publish(dest, request) {
         return this.core.invoke('publish', { dest, request });
+    }
+
+    /** Screen 6 (characters.js): `character(what, args)` calls `character_<what>`. Desktop only: it needs wgpu. */
+    character(what, args = {}) {
+        return this.core.invoke(`character_${what}`, args);
     }
 
     /** Calls `fn` with each `job-area` (an area done), `job-stage` (a stage of an area) or `job` (a job ended) event's payload. */
@@ -166,6 +172,10 @@ class BrowserEngine {
 
     publish(dest, request) {
         return this.call('start-job', { kind: 'publish', areas: null, request, dest });
+    }
+
+    character() {
+        return Promise.reject(new Error('Characters are drawn in the desktop app only.'));
     }
 
     on(name, fn) {

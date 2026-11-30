@@ -15,6 +15,11 @@
     "allow-jobs",
     "allow-publish",
     "allow-update",
-    "allow-install-update"
+    "allow-install-update",
+    "allow-character-blueprints",
+    "allow-character-open",
+    "allow-character-edit",
+    "allow-character-picture",
+    "allow-character-save"
   ]
 }

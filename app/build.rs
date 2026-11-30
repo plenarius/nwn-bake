@@ -16,6 +16,11 @@ fn main() {
         "publish",
         "update",
         "install_update",
+        "character_blueprints",
+        "character_open",
+        "character_edit",
+        "character_picture",
+        "character_save",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("tauri's build step");
 }
