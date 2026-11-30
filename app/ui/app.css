@@ -14,8 +14,10 @@
     color-scheme: light dark;
 }
 
+/* Dark: the system's choice unless the bar's Theme says Light (theme.js sets data-theme), or Dark whatever the system says.
+   WebKitGTK takes the system's choice from the GTK theme. */
 @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
         --bg: #16181d;
         --panel: #1f2229;
         --text: #e6e6e3;
@@ -24,7 +26,24 @@
         --accent: #7aa7ff;
         --bad: #ff8a80;
         --good: #81c784;
+        color-scheme: dark;
     }
+}
+
+:root[data-theme="dark"] {
+    --bg: #16181d;
+    --panel: #1f2229;
+    --text: #e6e6e3;
+    --muted: #9aa1ae;
+    --line: #343844;
+    --accent: #7aa7ff;
+    --bad: #ff8a80;
+    --good: #81c784;
+    color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
 }
 
 * {
@@ -113,6 +132,10 @@ input[type="number"] {
 }
 
 /* The bar at the top. */
+.theme select {
+    margin-left: 4px;
+}
+
 .bar {
     display: flex;
     align-items: center;
