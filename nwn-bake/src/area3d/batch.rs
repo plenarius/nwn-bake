@@ -25,13 +25,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use super::{Encode, FORMAT, GLB_VERSION, Inputs, Manifest, Options, TextureFiles, VERSION, bake, write_atomic, write_new};
+use super::{Encode, FORMAT, GLB_VERSION, Inputs, Manifest, Options, TextureFiles, VERSION, bake_in, write_atomic, write_new};
+use crate::control::{Control, Stage, is_cancelled};
 use crate::game::Game;
 use crate::iso::batch::{AreaSource, FileDigests};
+use crate::module::ModuleSource;
 use crate::sync::{Recover, caught};
 
 /// What to bake and where.
@@ -75,6 +77,8 @@ pub enum Action {
     Baked,
     /// It could not be baked: `error` says why.
     Failed,
+    /// The batch was cancelled ([`crate::control::Cancel`]) before its files were written: none were.
+    Cancelled,
 }
 
 /// One area's result.
@@ -158,9 +162,9 @@ fn cache_dir(cache: &Path, key: &str) -> PathBuf {
     cache.join(key.trim_start_matches("sha256:"))
 }
 
-/// Bakes `areas` of `source` (a [`crate::module::ModuleSource`], or one area's files) with `game` as `job` says; `done` is called as each area ends (from its thread). The results are in
-/// `areas`' order, with how many texture files were written (made, not copied from the cache). An area whose work panics fails with
-/// the panic's message; the others go on.
+/// Bakes `areas` of `source` (a [`crate::module::ModuleSource`], or one area's files) with `game` as `job` says; `done` is called as
+/// each area ends (from its thread). The results are in `areas`' order, with how many texture files were written (made, not copied
+/// from the cache). An area whose work panics fails with the panic's message; the others go on.
 pub fn run(
     game: &Game,
     source: &dyn AreaSource,
@@ -168,6 +172,21 @@ pub fn run(
     job: &Job,
     encode: Encode,
     done: &(dyn Fn(&AreaResult) + Sync),
+) -> (Vec<AreaResult>, usize) {
+    run_with(game, source, areas, job, encode, done, &Control::default())
+}
+
+/// [`run`], stopped by `control`'s flag and telling its function of each area's stages ([`crate::control`]): [`Stage::Scene`],
+/// [`Stage::Placements`], [`Stage::Glb`] and [`Stage::Written`] for an area baked, none for one current or from the cache. Once the
+/// flag is set, every area not yet written ends [`Action::Cancelled`], with `done` called for it as for any other.
+pub fn run_with(
+    game: &Game,
+    source: &dyn AreaSource,
+    areas: &[String],
+    job: &Job,
+    encode: Encode,
+    done: &(dyn Fn(&AreaResult) + Sync),
+    control: &Control<'_>,
 ) -> (Vec<AreaResult>, usize) {
     // (The haks the game was opened with: the module's, or the ones given in their place.)
     let haks: Vec<String> = game.haks().to_vec();
@@ -182,7 +201,7 @@ pub fn run(
     let results = each(areas.len(), job.jobs, |i| {
         let resref = &areas[i];
         let started = Instant::now();
-        let r = caught(|| one(game, source, resref, job, &haks, &files, &tex)).unwrap_or_else(|e| {
+        let r = caught(|| one(game, source, resref, i, job, &haks, &files, &tex, control)).unwrap_or_else(|e| {
             let mut r = AreaResult::failed(resref, format!("{e:#}"));
             r.seconds.total = started.elapsed().as_secs_f64();
             r
@@ -232,10 +251,22 @@ impl AreaResult {
     }
 }
 
-fn one(game: &Game, source: &dyn AreaSource, resref: &str, job: &Job, haks: &[String], files: &str, tex: &TextureFiles) -> AreaResult {
+#[expect(clippy::too_many_arguments, reason = "one area's share of the batch; a struct for it would be used once")]
+fn one(
+    game: &Game,
+    source: &dyn AreaSource,
+    resref: &str,
+    index: usize,
+    job: &Job,
+    haks: &[String],
+    files: &str,
+    tex: &TextureFiles,
+    control: &Control<'_>,
+) -> AreaResult {
     let started = Instant::now();
     let mut r = AreaResult { error: None, ..AreaResult::failed(resref, String::new()) };
     if let Err(e) = (|| -> Result<()> {
+        control.check()?;
         if job.strict && !game.missing_haks().is_empty() {
             bail!("haks not found: {}", game.missing_haks().join(", "));
         }
@@ -279,7 +310,9 @@ fn one(game: &Game, source: &dyn AreaSource, resref: &str, job: &Job, haks: &[St
             }
         }
         r.seconds.check = started.elapsed().as_secs_f64();
-        let baked = bake(game, &area, &job.options, tex, inputs, Some(key.clone()))?;
+        let name = &area.resref;
+        let baked =
+            bake_in(game, &area, &job.options, tex, inputs, Some(key.clone()), &mut |stage, s| control.step(name, index, stage, s))?;
         let t = &baked.timings;
         (r.seconds.scene, r.seconds.placements, r.seconds.textures, r.seconds.glb) = (t.scene, t.placements, t.textures, t.glb);
         let written = Instant::now();
@@ -304,11 +337,96 @@ fn one(game: &Game, source: &dyn AreaSource, resref: &str, job: &Job, haks: &[St
         }
         r.seconds.write = written.elapsed().as_secs_f64();
         found(m, &mut r, Action::Baked);
+        control.tell(&area.resref, index, Stage::Written, r.seconds.write);
         Ok(())
     })() {
-        r.action = Action::Failed;
-        r.error = Some(format!("{e:#}"));
+        if is_cancelled(&e) {
+            r.action = Action::Cancelled;
+        } else {
+            r.action = Action::Failed;
+            r.error = Some(format!("{e:#}"));
+        }
     }
     r.seconds.total = started.elapsed().as_secs_f64();
     r
+}
+
+/// `serve`'s `area_3d` request (`docs/serve.md`): areas of a module baked as `area-3d` bakes them, the options by the same names
+/// and with the same defaults.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Request {
+    /// The module: anything `area-3d` takes ([`ModuleSource::open`]), one area file too.
+    pub module: PathBuf,
+    /// The areas' resrefs; may be left out for a lone area file.
+    #[serde(default)]
+    pub areas: Vec<String>,
+    /// Every area of the module, in place of `areas`.
+    #[serde(default)]
+    pub all: bool,
+    /// The output folder.
+    pub out: PathBuf,
+    /// Where the textures go; by default `<out>/tex`.
+    pub tex_dir: Option<PathBuf>,
+    /// What the `.glb` puts before a texture's file name; by default `tex_dir` relative to `out`.
+    pub tex_uri: Option<String>,
+    /// Textures at most this many texels wide and high ([`Options::max_tex`]).
+    pub max_tex: Option<usize>,
+    /// WebP quality, 0 to 100 ([`Options::quality`]).
+    pub quality: Option<f32>,
+    /// The `.git`'s placeables and doors (true when left out).
+    pub objects: Option<bool>,
+    /// The cache folder.
+    pub cache: Option<PathBuf>,
+    /// Bake every area, whatever the keys say.
+    #[serde(default)]
+    pub force: bool,
+    /// A hak not found fails the area.
+    #[serde(default)]
+    pub strict: bool,
+    /// The haks, first highest; by default the module's.
+    pub haks: Option<Vec<String>>,
+    /// The custom talk table, a name or a path; by default the module's.
+    pub tlk: Option<String>,
+}
+
+impl Request {
+    /// The areas it names of `source`, each once: `areas`, every area with `all`, or a lone area file's one area.
+    pub fn areas_of(&self, source: &ModuleSource) -> Result<Vec<String>> {
+        let mut areas = match (self.all, self.areas.is_empty()) {
+            (true, true) => source.areas(),
+            (true, false) => bail!("give areas or all, not both"),
+            (false, false) => self.areas.clone(),
+            (false, true) => match source.areas().as_slice() {
+                [one] => vec![one.clone()],
+                _ => bail!("give areas, or all"),
+            },
+        };
+        let mut seen = std::collections::HashSet::new();
+        areas.retain(|a| seen.insert(a.to_ascii_lowercase()));
+        anyhow::ensure!(!areas.is_empty(), "{}: the module has no areas", self.module.display());
+        Ok(areas)
+    }
+
+    /// The job it asks for, `jobs` areas at a time; `tlk` is the talk table as the manifests record it ([`crate::game::Tlk::recorded`]).
+    pub fn job(&self, tlk: Option<String>, jobs: usize) -> Result<Job> {
+        let mut o = Options::default();
+        if let Some(t) = self.max_tex {
+            anyhow::ensure!(t >= 1, "max_tex is texels, 1 or more");
+            o.max_tex = t;
+        }
+        if let Some(q) = self.quality {
+            anyhow::ensure!((0.0..=100.0).contains(&q), "quality is 0 to 100");
+            o.quality = q;
+        }
+        o.objects = self.objects.unwrap_or(true);
+        let tex_dir = self.tex_dir.clone().unwrap_or_else(|| self.out.join("tex"));
+        o.tex_uri = match &self.tex_uri {
+            Some(u) => super::uri_prefix(u),
+            None => super::relative_uri(&self.out, &tex_dir)
+                .map(|r| format!("{r}/"))
+                .context("tex_dir is on another drive than out: give tex_uri")?,
+        };
+        Ok(Job { options: o, out: self.out.clone(), tex_dir, cache: self.cache.clone(), force: self.force, strict: self.strict, jobs, tlk })
+    }
 }

@@ -16,6 +16,13 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
   0 drew every rider without a head. `camera.view` (`front`, `back`, `left`, `right`, `side`) puts the camera at a side of the
   first object, by its facing. Pictures of the other objects are unchanged.
 
+- **Cancelling and progress inside an area, for the NWN Bake app's job queue.** `nwn_bake::control` has a cancel flag
+  (`Cancel`) and a function told of each stage of each area (`Event`: scene built, placements, each view drawn, the `.glb` built,
+  files written, with times), which `iso::batch::run_with` and `area3d::batch::run_with` take; `run` is unchanged. A cancelled area
+  ends `cancelled`, not `failed`, and writes no picture, `.glb` or manifest. `area-iso` and `area-3d` print each stage on stderr
+  when they draw one area. `serve` has an `area_3d` request, the same as `area-3d` for one or more areas. Pictures, `.glb`s,
+  manifests and keys are unchanged.
+
 ## 0.7.2 (2026-11-29)
 
 - **Builds for WASI.** The texture decoding and encoding of scenes and area bakes, and the views of `area-iso`, run in turn when

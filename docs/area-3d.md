@@ -37,9 +37,16 @@ game is opened with the module's haks in its order (or `--haks`). It writes, per
 | `--draft` | | Bake a draft instead of the areas ([Drafts](#drafts)): its JSON, or `-` for stdin |
 | `--target` | the target nasher packs by default | A nasher project's areas from this target, by name: for areas the packed module leaves out (its haks and talk table are those of the `module.ifo` the target lists; the keys are the same as from any other source of the same files) |
 
-Progress goes to stderr; at the end one JSON line per area to stdout (`area`, `action`: `baked`, `current`, `cached` or `failed`,
+Progress goes to stderr, a line per area as it ends and, with one area, a line per stage (scene, placements, textures and glb,
+files written) with its time; at the end one JSON line per area to stdout (`area`, `action`: `baked`, `current`, `cached` or `failed`,
 `error`, `key`, `manifest`, `glb_bytes`, `textures`, `textures_copied`, `seconds`). The exit code is 3 when any area failed,
 and 2 on misuse (an unknown option, a value that does not parse, `--all` with areas named), found before anything is read.
+`nwn-bake serve` bakes areas the same way (`area_3d`, `serve.md`).
+
+The library's `nwn_bake::area3d::batch::run_with` takes a `nwn_bake::control::Control`: a flag that cancels the batch, checked
+before each area and after each stage, and a function told of each stage of each area baked. An area cancelled before its files
+are written ends with the `action` `cancelled` and writes no `.glb`, floor file or manifest (textures already encoded stay: they
+are named by their content and shared).
 
 ## Keys and the cache
 
