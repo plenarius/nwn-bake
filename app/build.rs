@@ -21,6 +21,20 @@ fn main() {
         "character_edit",
         "character_picture",
         "character_save",
+        // Screens 7 and 8 (capabilities/objects.json).
+        "assets_index",
+        "assets_textures",
+        "assets_texture",
+        "assets_palettes",
+        "assets_icons",
+        "assets_thumbs",
+        "assets_thumbs_cancel",
+        "scene_draw",
+        "scene_pick",
+        "scene_save",
+        "scene_load",
+        "scene_batch",
+        "scene_batch_cancel",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("tauri's build step");
 }

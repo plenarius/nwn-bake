@@ -14,6 +14,7 @@
 //! - A job of kind `area3d` bakes areas in 3D for screen 5 ([`mod@area3d`]).
 //! - `update`, `install_update`: a newer release, offered in the bar and installed on the person's yes ([`mod@update`]).
 //! - `character_*`: screen 6 ([`mod@characters`]).
+//! - `assets_*`: screen 8 ([`mod@objects`]); `scene_*`: screen 7 ([`mod@scene`]).
 //!
 //! `nwn-bake-app <module>` opens that module at the start. The page reads the pictures from the app's cache folder through
 //! Tauri's asset protocol.
@@ -25,7 +26,9 @@ mod area3d;
 mod characters;
 mod jobs;
 mod module;
+mod objects;
 mod publish;
+mod scene;
 mod settings;
 mod update;
 
@@ -369,6 +372,19 @@ fn main() {
             character_edit,
             character_picture,
             character_save,
+            objects::assets_index,
+            objects::assets_textures,
+            objects::assets_texture,
+            objects::assets_palettes,
+            objects::assets_icons,
+            objects::assets_thumbs,
+            objects::assets_thumbs_cancel,
+            scene::scene_draw,
+            scene::scene_pick,
+            scene::scene_save,
+            scene::scene_load,
+            scene::scene_batch,
+            scene::scene_batch_cancel,
         ])
         .setup(|tauri_app| {
             let paths = tauri_app.path();
@@ -404,6 +420,7 @@ fn main() {
             update::check(tauri_app.handle().clone(), updates.clone());
             tauri_app.manage(updates);
             tauri_app.manage(Arc::new(characters::Characters::default()));
+            tauri_app.manage(Arc::new(objects::Objects::default()));
             // (NWN_BAKE_APP_SCREEN opens a screen at once, `atlas` or `area/<resref>`: for the smoke test's pictures.)
             let screen = std::env::var("NWN_BAKE_APP_SCREEN").map_or_default(|s| format!("#{s}"));
             WebviewWindowBuilder::new(tauri_app, "main", WebviewUrl::App(format!("index.html{screen}").into()))
