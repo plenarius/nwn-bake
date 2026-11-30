@@ -14,9 +14,15 @@
     "changes",
     "regions",
     "error",
+    "ignored",
     "seconds"
   ],
   "properties": {
+    "ignored": {
+      "description": "How many objects moved by less than the tolerance (--tolerance, 1 mm by default) and are not counted as changes. An unchanged area with some has scenes that differ only by them.",
+      "type": "integer",
+      "minimum": 0
+    },
     "area": {
       "type": "string",
       "pattern": "^[a-z0-9_]{0,16}$"
