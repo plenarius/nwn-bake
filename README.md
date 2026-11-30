@@ -377,7 +377,8 @@ compares them with stored fingerprints. See `docs/testing.md`.
 
 `scripts/check.sh` runs every check CI runs (formatting, clippy, rustdoc, cargo-deny, cargo-about, spelling, writing, Markdown,
 links, REUSE and the secret scans, and Biome and html-validate for the app's page). `STYLE.md` is the code and documentation
-standard. `scripts/app-smoke.sh` starts the app under Xvfb and saves a picture of its window.
+standard. `scripts/app-smoke.sh` starts the app under Xvfb and saves a picture of its window;
+`scripts/installer-smoke.sh` installs a release installer and starts it on the fixture, as the release workflow does.
 
 ## Credits
 

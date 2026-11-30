@@ -58,7 +58,8 @@ inner=
 
 stop() {
     [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
-    case "${OSTYPE:-}" in msys* | cygwin*) [ -z "$exe_name" ] || taskkill //F //IM "$exe_name" >/dev/null 2>&1 || true ;; esac
+    # (On Windows with its WebView2 processes, which hold files in the cache folder until they end.)
+    case "${OSTYPE:-}" in msys* | cygwin*) [ -z "$exe_name" ] || taskkill //F //T //IM "$exe_name" >/dev/null 2>&1 || true ;; esac
     [ -z "$exe_name" ] || pkill -x "$exe_name" 2>/dev/null || true
     [ -z "$pid" ] || wait "$pid" 2>/dev/null || true
 }
@@ -68,7 +69,8 @@ finish() {
     echo "--- the app's output:"
     cat "$log" 2>/dev/null || echo "(none)"
     $uninstall || true
-    rm -rf "$scratch" "$config" "$cache"
+    for _ in 1 2 3 4 5; do rm -rf "$scratch" "$config" "$cache" 2>/dev/null && break; sleep 2; done
+    rm -rf "$scratch" "$config" "$cache" || echo "installer-smoke: couldn't remove everything it wrote" >&2
     exit "$status"
 }
 trap finish EXIT

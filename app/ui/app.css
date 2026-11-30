@@ -544,6 +544,7 @@ dl.facts dd {
 }
 
 .update-notes {
+    font: inherit;
     max-height: 280px;
     overflow: auto;
     white-space: pre-wrap;
