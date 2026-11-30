@@ -29,6 +29,13 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
   batch of one picture a file or a CSV row. The assets list every `placeables.2da` row with its size, footprint, light and
   particles, a picture of each drawn in the background (cancellable), its textures and PLT layers, the item icons and the
   palettes. The app now builds the library with `creature`; the browser shows the lists without pictures.
+- **NWN Bake in a browser.** The app's page runs on nwn-bake for WASI in a Worker: the visitor picks the game folder (read a
+  piece at a time, never copied) and a module, and the Module, Atlas, Area and Publish screens work as on the desktop, the site
+  published as a zip or to a folder the visitor picks. Pictures and manifests are kept in the site's private storage (OPFS)
+  across visits, shown with a button to clear them; the game files' digests are kept for the visit only (the browser gives every
+  file the time 0). `scripts/pack-browser.sh` packs the page for any static host, and CI keeps it as an artifact. `serve` and
+  `wasi-request` gain `module_info` (what the first screen shows, which the desktop now reads through the same library call) and
+  `site` (the published pages); `wasi-request` takes an array of requests too, and `area_iso` answers its `seconds`.
 - **The browser build: `nwn-bake wasi-request`.** One request (as `serve` takes them) a run, from a file or stdin, its answer to a
   file or stdout, for NWN Bake's page to run in a Worker on the visitor's own game folder. `scripts/build-wasm.sh` builds it for
   WASI without the `creature` feature, and CI keeps `nwn-bake.wasm`. Under WASI the game is only where `--root` says (no install

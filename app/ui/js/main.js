@@ -13,6 +13,7 @@ import { h } from './dom.js';
 import { createEngine } from './engine.js';
 import { JobPanel } from './jobs.js';
 import { ModuleScreen } from './open.js';
+import { desktopOnly } from './open-browser.js';
 import { PublishScreen } from './publish.js';
 import { SceneScreen } from './scene.js';
 import { UpdateBar } from './update.js';
@@ -34,8 +35,13 @@ export class Page {
 
     setModule(info) {
         this.module = info;
-        document.getElementById('module-name').textContent = info ? info.path : '';
+        document.getElementById('module-name').textContent = info ? this.moduleName(info) : '';
         for (const fn of this.listeners) fn(info);
+    }
+
+    /** How the page names the module: its path, or in a browser its file name (the path is where the page mounted it). */
+    moduleName(info) {
+        return this.engine.side === 'browser' ? info.path.split('/').at(-1) : info.path;
     }
 
     /** An area of the open module by resref. */
@@ -70,7 +76,9 @@ function show() {
         s.el.hidden = k !== key;
         document.querySelector(`nav a[data-screen="${k}"]`)?.classList.toggle('on', k === key);
     }
-    screens[key].show?.(rest.map(decodeURIComponent));
+    // (A screen that sets `desktopOnly` (its name) shows a note in a browser instead.)
+    if (screens[key].desktopOnly && page.engine.side === 'browser') desktopOnly(screens[key].el, screens[key].desktopOnly);
+    else screens[key].show?.(rest.map(decodeURIComponent));
 }
 
 document.getElementById('jobs-toggle').addEventListener('click', () => page.jobs.toggle());

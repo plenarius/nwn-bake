@@ -1290,7 +1290,7 @@ impl Service {
     }
 
     /// `area_iso`: the area drawn unless the output folder or the cache has its pictures; answers its manifest, with `action`
-    /// (`current`, `cached` or `rendered`) and `manifest_path` added.
+    /// (`current`, `cached` or `rendered`), `manifest_path` and `seconds` ([`Seconds`]) added.
     pub fn area_iso(&self, r: &AreaRequest) -> Result<Value> {
         anyhow::ensure!(r.out.is_some(), "give out, the folder to write to");
         let (source, area, haks, tlk) = self.source(r)?;
@@ -1306,6 +1306,7 @@ impl Service {
             Some(mut m) => {
                 m["action"] = serde_json::to_value(r.action)?;
                 m["manifest_path"] = json!(r.manifest_path);
+                m["seconds"] = json!(r.seconds);
                 Ok(m)
             }
             None => bail!("{}", r.error.unwrap_or_else(|| "failed".into())),
@@ -1352,6 +1353,50 @@ impl Service {
         let cached = batch.cache.as_ref().is_some_and(|c| c.get(&key).is_some());
         let current = r.out.is_some() && batch.in_out(&a.resref).is_some_and(|m| m["key"].as_str() == Some(&key));
         Ok(json!({ "area": a.resref, "quick_key": quick, "key": key, "resources": resources, "cached": cached, "current": current }))
+    }
+
+    /// `module_info`: what the app's screen 1 shows of a module ([`crate::module_info::Info`]): its haks (found or not), its talk
+    /// table, its areas with their size, tileset, kind and transitions. The app's desktop side reads the same.
+    pub fn module_info(&self, r: &crate::module_info::Request) -> Result<Value> {
+        let source = ModuleSource::open(&r.module)?;
+        let haks = r.haks.clone().unwrap_or_else(|| source.haks().to_vec());
+        let game = self.game(haks, Tlk::given_or_module(r.tlk.clone(), source.tlk().map(str::to_string)))?;
+        Ok(serde_json::to_value(crate::module_info::info(&r.module, &source, &game))?)
+    }
+
+    /// `site`: `manifest.jsonl`, `index.json` and the pages of the site in `out` ([`crate::site::write_site`]), from the manifests
+    /// `area_iso` requests wrote there. Answers `{"ok": true, "pages": n}`.
+    pub fn site(&self, r: &crate::site::Request) -> Result<Value> {
+        let source = ModuleSource::open(&r.module)?;
+        let tlk = Tlk::given_or_module(None, source.tlk().map(str::to_string));
+        let game = self.game(source.haks().to_vec(), tlk)?;
+        let info = crate::module_info::info(&r.module, &source, &game);
+        let req =
+            AreaRequest { module: Some(r.module.clone()), out: Some(r.out.clone()), views: r.views.clone(), ..AreaRequest::default() };
+        let mut job = req.job(None)?;
+        job.index = true;
+        let results: Vec<AreaResult> = info
+            .areas
+            .iter()
+            .map(|a| {
+                let manifest_path = job.out.dir.join(job.out.manifest(&a.resref));
+                let manifest = std::fs::read(&manifest_path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+                let error = r.failed.get(&a.resref).cloned().or_else(|| manifest.is_none().then(|| "no pictures".to_string()));
+                AreaResult {
+                    resref: a.resref.clone(),
+                    action: if error.is_some() { Action::Failed } else { Action::Current },
+                    error,
+                    manifest,
+                    manifest_path,
+                    seconds: Seconds::default(),
+                    views: Vec::new(),
+                }
+            })
+            .collect();
+        write_index(&job, &results)?;
+        let title = r.title.clone().unwrap_or_else(|| crate::site::title_of(&r.module));
+        let pages = crate::site::write_site(&r.out, &title, &info)?;
+        Ok(json!({ "ok": true, "pages": pages }))
     }
 }
 

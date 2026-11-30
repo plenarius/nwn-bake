@@ -45,7 +45,7 @@ jobs:
           cd "$RUNNER_TEMP"
           get() { curl -fsSL -o "$2" "$1"; }
           get https://github.com/EmbarkStudios/cargo-deny/releases/download/0.20.2/cargo-deny-0.20.2-x86_64-unknown-linux-musl.tar.gz cargo-deny.tgz
-          # Biome's standalone binary, for the app's page (app/ui, app/site)
+          # Biome's standalone binary, for the app's page (app/ui, nwn-bake/site)
           get https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.6/biome-linux-x64-musl biome
           get https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/cargo-about-0.9.3-x86_64-unknown-linux-musl.tar.gz cargo-about.tgz
           get https://github.com/bnjbvr/cargo-machete/releases/download/v0.9.2/cargo-machete-v0.9.2-x86_64-unknown-linux-musl.tar.gz cargo-machete.tgz
@@ -115,6 +115,25 @@ jobs:
         with:
           name: nwn-bake-wasm
           path: target/wasm32-wasip1/wasm/nwn-bake.wasm
+
+  # NWN Bake for the browser (docs/DESIGN-app.md, decision 6): the app's page with nwn-bake.wasm beside it, packed as one folder
+  # any static host serves as it is (scripts/pack-browser.sh). Kept as an artifact; nothing is published.
+  browser:
+    needs: wasm
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nwn-bake-wasm
+          path: target/wasm32-wasip1/wasm
+      - name: Pack
+        run: scripts/pack-browser.sh target/browser
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nwn-bake-browser
+          path: target/browser
 
   test:
     strategy:

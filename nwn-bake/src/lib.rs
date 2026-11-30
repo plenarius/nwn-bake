@@ -36,8 +36,10 @@ pub mod items;
 #[cfg(feature = "creature")]
 pub mod look;
 pub mod module;
+pub mod module_info;
 #[cfg(feature = "creature")]
 pub mod scene;
+pub mod site;
 mod sync;
 pub mod texture;
 

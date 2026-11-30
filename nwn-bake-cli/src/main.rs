@@ -1066,6 +1066,10 @@ struct Req {
     area_iso_key: Option<nwn_bake::iso::batch::AreaRequest>,
     /// Areas in 3D (`nwn_bake::area3d::batch::Request`): answers each area's result, as `area-3d`'s lines.
     area_3d: Option<nwn_bake::area3d::batch::Request>,
+    /// What the app's screen 1 shows of a module (`nwn_bake::module_info::Info`).
+    module_info: Option<nwn_bake::module_info::Request>,
+    /// A site's pages over the pictures `area_iso` requests wrote (`nwn_bake::site`).
+    site: Option<nwn_bake::site::Request>,
     /// A look or a creature's picture: a folder of item blueprints looked in first for the items a .utc names (`--items`).
     items: Option<String>,
     /// With it, an equipped item not found fails the request (`--strict-items`).
@@ -1144,6 +1148,12 @@ impl Baker {
         if let Some(a) = &r.area_3d {
             return Ok(self.areas.area_3d(a)?.to_string());
         }
+        if let Some(m) = &r.module_info {
+            return Ok(self.areas.module_info(m)?.to_string());
+        }
+        if let Some(m) = &r.site {
+            return Ok(self.areas.site(m)?.to_string());
+        }
         #[cfg(feature = "creature")]
         let scene = r.scene.is_some();
         #[cfg(not(feature = "creature"))]
@@ -1154,7 +1164,9 @@ impl Baker {
             && (r.placeable.is_none() || r.thumb.is_none())
             && !scene
         {
-            bail!("unknown request: give `in`, `textures_of`, `placeables_index`, `scene`, `area_iso`, `area_iso_key` or `area_3d`");
+            bail!(
+                "unknown request: give `in`, `textures_of`, `placeables_index`, `scene`, `area_iso`, `area_iso_key`, `area_3d`, `module_info` or `site`"
+            );
         }
         #[cfg(feature = "creature")]
         if let Some(spec) = &r.scene {
@@ -1287,9 +1299,9 @@ fn serve(g: &CharGame) -> Result<()> {
     Ok(())
 }
 
-/// `wasi-request`, the browser build's entry point (`docs/serve.md`, "One request a run"): one request, read whole from the file
-/// `request` or stdin, answered to the file `answer` or stdout, with only the games that request needs opened. The exit code is
-/// 1 when the answer is an error.
+/// `wasi-request`, the browser build's entry point (`docs/serve.md`, "One request a run"): one request (or an array of them), read
+/// whole from the file `request` or stdin, answered to the file `answer` or stdout, with only the games that request needs opened.
+/// The exit code is 1 when the answer to a lone request is an error.
 fn wasi_request(g: &CharGame, request: Option<&Path>, answer_to: Option<&Path>) -> Result<i32> {
     use std::io::{Read, Write};
     let raw = match request {
@@ -1301,7 +1313,19 @@ fn wasi_request(g: &CharGame, request: Option<&Path>, answer_to: Option<&Path>) 
         }
     };
     let line = String::from_utf8(raw).context("the request is not UTF-8")?;
-    let (answer, failed) = Baker::new(g)?.answer_line(line.trim());
+    let line = line.trim();
+    let mut baker = Baker::new(g)?;
+    // (An array: each request answered in turn by the one baker, its games opened once for them all.)
+    let (answer, failed) = if line.starts_with('[') {
+        let requests: Vec<serde_json::Value> = serde_json::from_str(line).context("reading the requests")?;
+        let answers: Vec<serde_json::Value> = requests
+            .iter()
+            .map(|r| serde_json::from_str(&baker.answer_line(&r.to_string()).0).unwrap_or(serde_json::Value::Null))
+            .collect();
+        (serde_json::Value::Array(answers).to_string(), false)
+    } else {
+        baker.answer_line(line)
+    };
     match answer_to {
         Some(p) => write(p, format!("{answer}\n"))?,
         None => {
