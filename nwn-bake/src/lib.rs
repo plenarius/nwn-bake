@@ -205,7 +205,8 @@ pub struct PlaceableInfo {
     pub bounds: Option<[[f32; 3]; 2]>,
     /// Its placeable walkmesh (`.pwk`, of the model's name); None when it has none.
     pub walkmesh: Option<PlaceableWalkmesh>,
-    /// It has particle emitters (a flame, a glow, smoke, water).
+    /// It has a particle emitter that draws as it stands (a flame, a glow, smoke, water), in its `default` animation: [`emitter_draws`].
+    /// Emitters that fire only in another animation (a crate's splinters as it breaks) do not count.
     pub emitters: bool,
     /// placeables.2da gives it a light (LightColor).
     pub light: bool,
@@ -260,6 +261,35 @@ struct ModelInfo {
     art: String,
     walkmesh: Option<PlaceableWalkmesh>,
 }
+
+/// Whether `node` is an emitter that makes particles with the model standing in `idle` (its animation of that name; at rest without one), as
+/// `mg_render::particles` runs it: the animation's keys, where it has them, over the node's own values. A `Fountain` of at least one particle a
+/// second (one that spawns along its path, `spawntype` 1, makes none standing still), a `Single` one, a `Lightning` one with a reference to
+/// strike, an `Explosion` one whose idle animation detonates it. Most placeables have `Explosion` emitters that fire only as they break (a
+/// box's splinters) and torches whose flame only their `on` or `default` animation lights: neither shows at rest.
+pub fn emitter_draws(model: &Model, node: usize, idle: Option<&str>) -> bool {
+    let n = &model.nodes[node];
+    let NodeKind::Emitter(em) = &n.kind else { return false };
+    let anim = idle
+        .and_then(|name| model.animations.iter().find(|a| a.name.eq_ignore_ascii_case(name)))
+        .and_then(|a| a.nodes.iter().find(|x| x.name.eq_ignore_ascii_case(&n.name)));
+    let keyed = |name: &str| anim.and_then(|a| a.controllers.iter().find(|c| c.name == name));
+    // The highest value it takes in the idle animation, else its own.
+    let most = |name: &str| match keyed(name) {
+        Some(c) => (0..c.times.len()).filter_map(|i| c.row(i).first().copied()).fold(f32::MIN, f32::max),
+        None => n.value(name).and_then(|v| v.first().copied()).unwrap_or(0.0),
+    };
+    match em.update.to_ascii_lowercase().as_str() {
+        "fountain" => em.spawntype != 1 && most("birthrate") >= 1.0,
+        "single" => true,
+        "explosion" => keyed("detonate").is_some_and(|c| !c.times.is_empty()) && most("birthrate") >= 1.0,
+        "lightning" => n.children.iter().any(|&c| matches!(model.nodes[c].kind, NodeKind::Reference(_))),
+        _ => false,
+    }
+}
+
+/// The animation a placeable stands in when nothing sets its state: what [`placeables_index`] and a picture of a placeables.2da row use.
+const PLACEABLE_IDLE: &str = "default";
 
 /// FNV-1a, 64 bits: a fingerprint that stays the same from one build of this program to the next (std's hasher may not).
 fn fnv(h: u64, bytes: &[u8]) -> u64 {
@@ -326,7 +356,7 @@ pub fn placeables_index(game: &GameData) -> Result<Vec<PlaceableInfo>> {
                     any = true;
                 }
             }
-            let emitters = model.nodes.iter().any(|n| matches!(n.kind, NodeKind::Emitter(_)));
+            let emitters = (0..model.nodes.len()).any(|n| emitter_draws(&model, n, Some(PLACEABLE_IDLE)));
             let textures: Vec<(String, &'static str)> =
                 model_textures(game, &p.model).map_or_default(|v| v.into_iter().map(|t| (t.name, t.kind)).collect());
             let mut art = fnv(FNV0, bytes.as_deref().unwrap_or_default());
@@ -459,4 +489,55 @@ pub fn flatten(game: &GameData, resref: &str) -> Result<Flat> {
         f.max = [0.0; 3];
     }
     Ok(f)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An ASCII model `m` with `nodes` under its root and, when given, a `default` animation of `anim` (keyed nodes).
+    fn model(nodes: &str, anim: Option<&str>) -> Model {
+        let mut s = format!(
+            "newmodel m\nsetsupermodel m NULL\nclassification character\nbeginmodelgeom m\nnode dummy m\n  parent NULL\nendnode\n{nodes}endmodelgeom m\n"
+        );
+        if let Some(a) = anim {
+            s += &format!("newanim default m\n  length 1\n  transtime 0\n  animroot m\n{a}doneanim default m\n");
+        }
+        s += "donemodel m\n";
+        Model::read(s.as_bytes()).unwrap()
+    }
+
+    /// An emitter node `name` of `update`, with more lines.
+    fn emitter(name: &str, update: &str, more: &str) -> String {
+        format!("node emitter {name}\n  parent m\n  update {update}\n  render Normal\n  blend Normal\n{more}endnode\n")
+    }
+
+    /// Whether the model's one emitter draws as it stands.
+    fn draws(m: &Model) -> bool {
+        let n = m.nodes.iter().position(|n| matches!(n.kind, NodeKind::Emitter(_))).unwrap();
+        emitter_draws(m, n, Some(PLACEABLE_IDLE))
+    }
+
+    #[test]
+    fn only_an_emitter_that_makes_particles_standing_counts() {
+        // A flame, and one too slow to make a particle.
+        assert!(draws(&model(&emitter("flame", "Fountain", "  birthrate 20\n"), None)));
+        assert!(!draws(&model(&emitter("flame", "Fountain", "  birthrate 0.5\n"), None)));
+        // A trail makes particles only as it moves.
+        assert!(!draws(&model(&emitter("trail", "Fountain", "  birthrate 20\n  spawntype 1\n"), None)));
+        // A box's splinters fire as it breaks, not as it stands; one its idle animation detonates does.
+        let splinters = emitter("splinters", "Explosion", "  birthrate 10\n");
+        assert!(!draws(&model(&splinters, None)));
+        let detonate = "node emitter splinters\n  parent m\n  detonatekey 1\n    0.5 0\nendnode\n";
+        assert!(draws(&model(&splinters, Some(detonate))));
+        // A torch whose `default` animation lights it, and a flame it puts out.
+        let torch = emitter("flame", "Fountain", "  birthrate 0\n");
+        let lit = "node emitter flame\n  parent m\n  birthratekey 1\n    0 6\nendnode\n";
+        assert!(!draws(&model(&torch, None)));
+        assert!(draws(&model(&torch, Some(lit))));
+        let out = "node emitter flame\n  parent m\n  birthratekey 1\n    0 0\nendnode\n";
+        assert!(!draws(&model(&emitter("flame", "Fountain", "  birthrate 6\n"), Some(out))));
+        // A single particle always shows.
+        assert!(draws(&model(&emitter("glow", "Single", ""), None)));
+    }
 }

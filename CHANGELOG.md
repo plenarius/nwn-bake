@@ -8,6 +8,14 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
 
 - **`compare` with a user folder per side.** `--user-a` and `--user-b` open each side's game from its own user folder (its
   haks and `override/`), so one module can be compared against two hak folders; either defaults to the shared `--user`.
+- **`placeables`: particles only where an emitter draws.** A row's `emitters` was true for any emitter node, so boxes, barrels
+  and chests, whose splinters and flames fire only as they break, counted: 999 of the game's 1,289 rows with a model. Now it is an
+  emitter that makes particles in the `default` animation the row's picture stands in (`nwn_bake::emitter_draws`): 96 rows (84
+  models), exactly those whose pictures have particles. Torches lit by their `default` animation count; pictures are unchanged.
+- **A creature's items it may not wear are named.** A blueprint's equipped item the game takes off as it loads the creature (it
+  lacks every feat the item needs, or a use limitation leaves it out) was left off its picture in silence. It is now in
+  `missing_items` with `taken_off` saying why, and `look`, `thumb`, `describe`, `creature` and `scene` warn of it
+  (`equipped item not worn`); `--strict-items` does not fail on it. Pictures are unchanged: the game draws it so too.
 - **NWN Bake: an area in 3D (screen 5).** The area screen's "3D" button bakes the area as `area-3d` does, as a job in the queue
   with its stages and cancel, and shows it with a vendored three.js (r186, the area editor's page's release): orbit, a walk on
   the walkable floor at eye height, placeables and doors on and off, a cut for interiors' ceilings, and a click that names a

@@ -101,6 +101,11 @@ pub struct MissingItem {
     /// Why, when a file was found that does not read; None when no file was found.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Why the game takes it off as it loads the creature, when the item was found but the creature may not wear it (it lacks every
+    /// feat the item needs, or a use limitation leaves it out: [`mg_rules::GameData::wear_problem`]). The game draws it without the item
+    /// too, so a [strict](Items::strict) lookup does not fail on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_off: Option<String>,
 }
 
 impl std::fmt::Display for MissingItem {
@@ -108,6 +113,9 @@ impl std::fmt::Display for MissingItem {
         write!(f, "{} ({})", self.resref, self.slot)?;
         if let Some(e) = &self.error {
             write!(f, ": {e}")?;
+        }
+        if let Some(why) = &self.taken_off {
+            write!(f, ": the game takes it off: {why}")?;
         }
         Ok(())
     }
@@ -160,29 +168,42 @@ impl Equipped {
 
 /// Reads every item the creature `utc` names in its `Equip_ItemList` (by `EquippedRes`), from `items`. Items embedded whole (a
 /// `.bic`, a creature placed in an area) need no lookup and are never missing. Every slot is read, those a picture does not show
-/// (rings, boots, a belt) too: a resref that is nowhere is a fault in the blueprint either way. An error only when `items` is
-/// [strict](Items::strict) and an item is missing, naming each with its slot.
+/// (rings, boots, a belt) too: a resref that is nowhere is a fault in the blueprint either way. An item found that the creature may
+/// not wear is listed too, with why the game takes it off ([`MissingItem::taken_off`]): a picture leaves it off, as the game does. An
+/// error only when `items` is [strict](Items::strict) and an item is not found, naming each with its slot.
 pub fn equipped(game: &GameData, utc: &Struct, items: &Items) -> Result<Equipped> {
     let mut out = Equipped::default();
+    let mut not_found: Vec<String> = Vec::new();
     for slot in utc.list("Equip_ItemList").unwrap_or(&[]) {
         let Some(resref) = slot.resref("EquippedRes").filter(|r| !r.is_empty()) else { continue };
         let name = resref.to_string();
         let key = name.to_ascii_lowercase();
-        if out.found.contains_key(&key) {
-            continue;
-        }
-        let error = match items.find(game, &name) {
-            Ok(Some(gff)) => {
-                out.found.insert(key, gff);
-                continue;
+        let error = if out.found.contains_key(&key) || not_found.contains(&key) {
+            None
+        } else {
+            match items.find(game, &name) {
+                Ok(Some(gff)) => {
+                    out.found.insert(key.clone(), gff);
+                    None
+                }
+                Ok(None) => None,
+                Err(e) => Some(format!("{e:#}")),
             }
-            Ok(None) => None,
-            Err(e) => Some(format!("{e:#}")),
         };
-        out.missing.push(MissingItem { slot: slot_name(slot.id), resref: name, error });
+        let taken_off = match out.found.get(&key) {
+            Some(gff) => match game.wear_problem(utc, &gff.root) {
+                Some(p) => Some(game.wear_problem_text(&p)),
+                None => continue,
+            },
+            None => {
+                not_found.push(key);
+                None
+            }
+        };
+        out.missing.push(MissingItem { slot: slot_name(slot.id), resref: name, error, taken_off });
     }
-    if items.strict && !out.missing.is_empty() {
-        let list: Vec<String> = out.missing.iter().map(ToString::to_string).collect();
+    if items.strict && out.missing.iter().any(|m| m.taken_off.is_none()) {
+        let list: Vec<String> = out.missing.iter().filter(|m| m.taken_off.is_none()).map(ToString::to_string).collect();
         anyhow::bail!("equipped items not found: {}", list.join(", "));
     }
     Ok(out)
@@ -203,7 +224,7 @@ mod tests {
 
     #[test]
     fn a_missing_item_says_its_slot() {
-        let m = MissingItem { slot: "head".into(), resref: "helm".into(), error: None };
+        let m = MissingItem { slot: "head".into(), resref: "helm".into(), error: None, taken_off: None };
         assert_eq!(m.to_string(), "helm (head)");
         assert_eq!(MissingItem { error: Some("bad".into()), ..m }.to_string(), "helm (head): bad");
     }

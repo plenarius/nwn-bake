@@ -69,7 +69,7 @@ fn each_object_is_drawn_as_the_one_object_pictures_draw_it() {
     assert_eq!(models, ["fx_body", "fxrod_001"], "the body and the item from the folder");
     assert!(guard.models[0].textures.contains_key("fx_marker"), "the body's texture is replaced");
     assert!(guard.models[1].item && guard.models[1].textures.is_empty(), "what it holds keeps its own");
-    assert_eq!(guard.missing_items, [MissingItem { slot: "lefthand".into(), resref: "fx_nowhere".into(), error: None }]);
+    assert_eq!(guard.missing_items, [MissingItem { slot: "lefthand".into(), resref: "fx_nowhere".into(), error: None, taken_off: None }]);
 
     assert_eq!(found[3].models[0].model, "fxrod_002", "the item on its own");
     assert_eq!(found[3].anim, "pause1");

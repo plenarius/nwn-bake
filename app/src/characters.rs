@@ -234,8 +234,10 @@ pub fn open(app: &App, ch: &Characters, source: Source) -> Result<State> {
                     *slot = item.root;
                     slot.id = id;
                 }
-                Ok(None) => missing.push(MissingItem { slot: slot_name(slot.id), resref: name, error: None }),
-                Err(e) => missing.push(MissingItem { slot: slot_name(slot.id), resref: name, error: Some(format!("{e:#}")) }),
+                Ok(None) => missing.push(MissingItem { slot: slot_name(slot.id), resref: name, error: None, taken_off: None }),
+                Err(e) => {
+                    missing.push(MissingItem { slot: slot_name(slot.id), resref: name, error: Some(format!("{e:#}")), taken_off: None });
+                }
             }
         }
         // (An item not found is left off, as the engine draws the creature without it.)

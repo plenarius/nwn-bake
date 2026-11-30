@@ -3,7 +3,7 @@
 
 //! A creature blueprint's equipped items, on the made-up creature kit (`support/fixture.rs`, `kit_hak`; no game content): found in
 //! a folder of item blueprints (binary and nwn_gff's JSON, subfolders too) before the game's, listed with their slot when they are
-//! nowhere, and an error when the lookup is strict. Described on the CPU (`nwn_bake::look::describe`): no GPU needed.
+//! nowhere, and an error when the lookup is strict; one the creature may not wear left off, with why. Described on the CPU (`nwn_bake::look::describe`): no GPU needed.
 
 #![cfg(feature = "creature")]
 
@@ -82,7 +82,7 @@ fn an_item_not_found_is_listed_with_its_slot_and_is_an_error_when_strict() {
     // Without the folder, the module's item is missing too; the creature is described without both.
     let look = nwn_bake::look::describe(&game, &utc, &Items::game(), "pause1", 0.0).unwrap();
     assert!(look.parts.is_empty(), "{:?}", models(&look));
-    let missing = |slot: &str, resref: &str| MissingItem { slot: slot.into(), resref: resref.into(), error: None };
+    let missing = |slot: &str, resref: &str| MissingItem { slot: slot.into(), resref: resref.into(), error: None, taken_off: None };
     assert_eq!(look.missing_items, [missing("head", "fx_nowhere"), missing("righthand", "fx_modrod")]);
     let answer = serde_json::to_value(&look).unwrap();
     assert_eq!(answer["missing_items"][0], serde_json::json!({ "slot": "head", "resref": "fx_nowhere" }), "as serve answers");
@@ -110,5 +110,30 @@ fn an_item_file_that_does_not_read_is_listed_with_why() {
     assert_eq!((m.slot.as_str(), m.resref.as_str()), ("righthand", "FX_Broken"));
     assert!(m.error.as_deref().is_some_and(|e| e.contains("fx_broken.uti")), "{m}");
     assert!(Items::folder(&dir.join("nope")).is_err(), "a folder that is not there");
+    let _ = std::fs::remove_dir_all(&f.base);
+}
+
+#[test]
+fn an_item_the_creature_may_not_wear_is_left_off_with_why() {
+    let (f, game, dir) = kit("items-taken-off");
+    std::fs::write(dir.join("fx_blade.uti"), fixture::blade("fx_blade", 2).to_bytes().unwrap()).unwrap();
+    // One blade in both hands, as a blueprint may give it; the creature has no feat at all.
+    let mut utc = fixture::creature(&[(RIGHT_HAND, "fx_blade"), (LEFT_HAND, "fx_blade")]);
+    let items = Items::folder(&dir).unwrap();
+    let look = nwn_bake::look::describe(&game, &utc.to_bytes().unwrap(), &items, "pause1", 0.0).unwrap();
+    assert!(look.parts.is_empty(), "the game takes both off: {:?}", models(&look));
+    let slots: Vec<(&str, &str)> = look.missing_items.iter().map(|m| (m.slot.as_str(), m.resref.as_str())).collect();
+    assert_eq!(slots, [("righthand", "fx_blade"), ("lefthand", "fx_blade")]);
+    let m = &look.missing_items[0];
+    assert!(m.error.is_none() && m.taken_off.as_deref().is_some_and(|w| w.contains("feats")), "{m}");
+    assert!(m.to_string().starts_with("fx_blade (righthand): the game takes it off: "), "{m}");
+    // Strict: not an error, the game draws it so too.
+    assert!(nwn_bake::look::describe(&game, &utc.to_bytes().unwrap(), &items.clone().strict(true), "pause1", 0.0).is_ok());
+
+    // With the feat, both hands hold it.
+    utc.root.set("FeatList", mg_gff::Value::List(vec![fixture::item(1, &[("Feat", mg_gff::Value::Word(45))])]));
+    let look = nwn_bake::look::describe(&game, &utc.to_bytes().unwrap(), &items, "pause1", 0.0).unwrap();
+    assert_eq!(models(&look), ["fxrod_002", "fxrod_002"]);
+    assert!(look.missing_items.is_empty(), "{:?}", look.missing_items);
     let _ = std::fs::remove_dir_all(&f.base);
 }
