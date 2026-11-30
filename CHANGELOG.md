@@ -20,6 +20,11 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
   were added, removed or changed, by the scene digest, and where: the tiles, placeables and doors that differ, as rectangles ready
   for `area-iso --region` and `--mark`. Areas whose files and haks are the same cost no scene build. The library call is
   `nwn_bake::compare::compare`; the lines are in `docs/compare.md`, for NWN Bake's changes screen.
+- **NWN Bake, the desktop app (first version).** `app/` is a Tauri window with the library inside it (`docs/DESIGN-app.md`): open
+  a module, an atlas of every area drawn in the background into the app's cache, an area from the four corners and the top with
+  the look's settings, the game point under the pointer and its transitions as links, a job queue that shows the `nwn-bake`
+  command for each job, and a static site of the atlas and a page per area. The page runs in a browser too, against nwn-bake for
+  WASI (not yet run there). No installers yet.
 - **`scene`: a character described in the spec.** A `character` object is a race, a gender, a phenotype and what it wears (a
   cloak, a robe, armour parts and colours, a tail or a horse, wings), with no `.utc`: every body part left out is the race's first,
   the head included. Pictures of armour, cloaks and mounts needed a test creature built by hand each time, and one built with head

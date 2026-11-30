@@ -16,6 +16,10 @@ path = [
     "**/*.yml",
     "**/*.hbs",
     "**/*.png",
+    # The app's icon (app/icons/icon.svg is its source) and the sizes made from it.
+    "**/*.svg",
+    "**/*.ico",
+    "**/*.icns",
     "**/.gitignore",
     ".lycheeignore",
     ".editorconfig",
@@ -29,3 +33,9 @@ path = [
 precedence = "aggregate"
 SPDX-FileCopyrightText = "Copyright (C) 2026 plenarius"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "app/ui/vendor/browser_wasi_shim/**"
+precedence = "override"
+SPDX-FileCopyrightText = "bjorn3 and the browser_wasi_shim contributors"
+SPDX-License-Identifier = "MIT OR Apache-2.0"

@@ -257,6 +257,35 @@ One JSON request a line on stdin, one answer a line on stdout: characters as par
 placeable's textures, scenes (`scene`), and areas (`area_iso`, `area_iso_key`). The game is opened once. `--cache-mb` (or
 `NWN_BAKE_CACHE_MB`) bounds what it keeps for the whole process (see Memory). See `docs/serve.md`.
 
+## The app: NWN Bake
+
+NWN Bake (`app/`) is the library in a window of its own, for builders who keep a module open while they work
+(`docs/DESIGN-app.md`). This first version has no installers yet: build it and run it.
+
+```text
+cargo run --release -p nwn-bake-app [-- <module>]
+```
+
+- **Open a module:** a `.mod`, a folder, a nasher project or one area file, and the recent ones. The game is found as the
+  command finds it; when it isn't, the app asks for its folder and keeps it in `settings.json` in its config folder. The module's
+  haks in load order (those not found in red), its talk table, and its areas with their size, tileset and kind.
+- **Atlas:** every area's picture in a grid, drawn in the background into the app's cache folder with the same keys as
+  `area-iso --cache`, so a second opening draws only what changed. Only the rows on screen exist in the page. Sort and filter by
+  name, tileset, size or kind; an area that failed shows its error.
+- **An area:** the four corner views and the top, zoomable (wheel, drag, double click to fit), with the look's settings (scale,
+  light, shadows, roof cut including `ground:<metres>`, exposure, sun, shadow length). The game point under the pointer comes from
+  the view's `matrix` and its depth picture; a click copies `X, Y, Z`. The area's doors and transition triggers are marked on
+  the picture and listed, each a link to the area its `LinkedTo` tag is in.
+- **Jobs:** a bar per job, the areas that failed with their errors and a retry, cancel (the areas not yet started), the threads
+  and memory (`--jobs`, `--cache-mb`) with the measurements under Memory, and for every job the `nwn-bake area-iso` command that
+  does the same.
+- **Publish:** a folder of static pages, the layout `area-iso --all` writes plus `index.html` (the atlas) and a page per area with
+  its views and its transitions as links. It opens from the folder (`file://`) and from any static host.
+
+On Linux it needs WebKitGTK 4.1 (`libwebkit2gtk-4.1-dev` to build it). The page (`app/ui/`) is plain JavaScript with no build step
+and also loads as a static page in a browser, where it asks a Worker running nwn-bake for WebAssembly (WASI); that side waits for
+the WASI build's entry point and has not been run yet.
+
 ## Other commands
 
 | Command | |
@@ -317,7 +346,8 @@ system at once, so the process can look bigger than what it keeps.
 - `docs/compare.md`: `compare`'s lines: what is compared, how, and what a change covers. JSON Schema: `docs/compare.schema.json`.
 - `docs/serve.md`: the `serve` protocol.
 - `docs/testing.md`: the tests, the fixture, the pictures' version and the golden tests on a real install.
-- `docs/DESIGN-app.md`: the design of NWN Bake, a desktop and browser app on the library: its screens and decisions. Not built yet.
+- `docs/DESIGN-app.md`: the design of NWN Bake, a desktop and browser app on the library: its screens and decisions. Its first
+  version is `app/`.
 - `CHANGELOG.md`, `MOONGLOW.md`.
 
 ## Development
@@ -327,7 +357,8 @@ system at once, so the process can look bigger than what it keeps.
 compares them with stored fingerprints. See `docs/testing.md`.
 
 `scripts/check.sh` runs every check CI runs (formatting, clippy, rustdoc, cargo-deny, cargo-about, spelling, writing, Markdown,
-links, REUSE and the secret scans). `STYLE.md` is the code and documentation standard.
+links, REUSE and the secret scans, and Biome and html-validate for the app's page). `STYLE.md` is the code and documentation
+standard. `scripts/app-smoke.sh` starts the app under Xvfb and saves a picture of its window.
 
 ## Credits
 
@@ -342,6 +373,10 @@ The binaries also include C and C++ libraries, built from the source their crate
 patent grant is in the source archive), glslang through Moonglow's shader compiler (BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0
 and NVIDIA's licence) and zstd (BSD-3-Clause). Each release's `THIRD-PARTY-LICENSES.html` has their licence texts and those of
 every Rust crate in the binary.
+
+The app is built with [Tauri](https://tauri.app/) (MIT or Apache-2.0). Its page includes
+`app/ui/vendor/browser_wasi_shim`: [browser_wasi_shim](https://github.com/bjorn3/browser_wasi_shim) 0.4.2 (npm
+`@bjorn3/browser_wasi_shim`, `dist/`), MIT or Apache-2.0, which runs nwn-bake's WebAssembly in the browser.
 
 ## Licence
 

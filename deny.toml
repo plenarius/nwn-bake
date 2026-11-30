@@ -15,7 +15,12 @@ all-features = true
 # - -0545: reading AES-encrypted entries, only with the `aes-crypto` feature, which isn't built (only the deflate features are).
 # - -0547: the Shrink, Reduce and Implode decoders, only with the `legacy-zip` feature, which isn't built.
 # - -0548: `ZipStreamReader`, which nothing here uses.
+# `proc-macro-error` (RUSTSEC-2024-0370, unmaintained, no vulnerability) is a build-time macro helper of gtk-rs 0.18
+# (`glib-macros`, `gtk3-macros`), which Tauri's Linux webview needs. It runs only in the compiler and is in no binary. It goes when
+# Tauri moves off GTK 3. Look again on 2027-02-01. (A workspace whose cargo-deny skips its app, as `default-members` can, doesn't
+# see it.)
 ignore = [
+    { id = "RUSTSEC-2024-0370", reason = "proc-macro-error: build-time macros of gtk-rs 0.18 under Tauri; unmaintained, not vulnerable" },
     { id = "RUSTSEC-2026-0367", reason = "zip 8.6.0 through Moonglow's zip 8 pin; only extract() is affected, which nothing here calls" },
     { id = "RUSTSEC-2026-0368", reason = "zip 8.6.0 through Moonglow's zip 8 pin; only extract() is affected, which nothing here calls" },
     { id = "RUSTSEC-2026-0369", reason = "zip 8.6.0 through Moonglow's zip 8 pin; only extract() is affected, which nothing here calls" },
