@@ -6,6 +6,12 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
 
 ## Unreleased
 
+- **The browser build: `nwn-bake wasi-request`.** One request (as `serve` takes them) a run, from a file or stdin, its answer to a
+  file or stdout, for NWN Bake's page to run in a Worker on the visitor's own game folder. `scripts/build-wasm.sh` builds it for
+  WASI without the `creature` feature, and CI keeps `nwn-bake.wasm`. Under WASI the game is only where `--root` says (no install
+  search), and an area request's batch, its digests and its temporary names no longer need threads or a process id. The pictures,
+  manifests and keys of `area_iso`, and what `area_3d` writes, are the native build's, byte for byte. Native builds are
+  unchanged.
 - **`scene`: turntables.** A spec's `turntable` turns the camera round its target over a number of frames (optionally playing each
   object's animation with them) and writes an animated WebP, the frames also as PNGs with `--frames-dir` (`frames_dir` in
   `serve`). The scene is built once and only the camera moves, so 36 frames take about twice one picture's time instead of 36

@@ -383,6 +383,52 @@ fn serve_answers_area_requests() {
 }
 
 #[test]
+fn wasi_request_answers_one_request_as_serve_does() {
+    use std::io::Write;
+    let f = fixture::write(&fixture::dir("cli-wasi-request"));
+    let out = f.base.join("out");
+    let req = serde_json::json!({ "module": f.project(), "area": "fx_mark", "views": ["top"], "out": out, "format": "png" });
+    // From a file to a file, as the page runs it.
+    std::fs::write(f.base.join("request.json"), serde_json::json!({ "area_iso": req }).to_string()).unwrap();
+    let answer = f.base.join("answer.json");
+    let o = run(&f, &["wasi-request", s(&f.base.join("request.json")), s(&answer)]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let m: Value = serde_json::from_slice(&std::fs::read(&answer).unwrap()).unwrap();
+    valid(&schema(), &m);
+    assert_eq!((m["action"].as_str(), m["views"][0]["file"].as_str()), (Some("rendered"), Some("png/top/fx_mark.png")));
+    // From stdin to stdout; an error is answered too, with exit code 1.
+    let mut c = Command::new(env!("CARGO_BIN_EXE_nwn-bake"));
+    c.args(["wasi-request", "--root", s(&f.root), "--user", s(&f.user)])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    for v in ["NWN_BAKE_USER", "NWN_BAKE_TLK", "NWN_ROOT", "NWN_HOME", "NWN_BAKE_COMMIT", "NWN_BAKE_CACHE_MB"] {
+        c.env_remove(v);
+    }
+    let mut child = c.spawn().unwrap();
+    write!(child.stdin.as_mut().unwrap(), "{}", serde_json::json!({ "area_iso_key": req })).unwrap();
+    drop(child.stdin.take());
+    let key = &lines(&child.wait_with_output().unwrap())[0];
+    assert_eq!((&key["key"], key["current"].as_bool()), (&m["key"], Some(true)));
+    // Areas in 3D too, as serve's area_3d.
+    let req3d = serde_json::json!({ "area_3d": { "module": f.project(), "areas": ["fx_mark"], "out": f.base.join("out3d") } });
+    std::fs::write(f.base.join("request3d.json"), req3d.to_string()).unwrap();
+    let o = run(&f, &["wasi-request", s(&f.base.join("request3d.json"))]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(lines(&o)[0]["areas"][0]["action"], "baked", "{}", String::from_utf8_lossy(&o.stdout));
+    assert!(f.base.join("out3d/fx_mark.glb").is_file());
+    let o = run(&f, &["wasi-request", s(&f.base.join("nope.json"))]);
+    assert_eq!(o.status.code(), Some(1));
+    std::fs::write(f.base.join("bad.json"), r#"{"area_iso": {"module": "nowhere", "area": "x", "out": "o"}}"#).unwrap();
+    let o = run(&f, &["wasi-request", s(&f.base.join("bad.json"))]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(lines(&o)[0]["error"].is_string());
+    // Not a command a user is shown.
+    assert!(!String::from_utf8_lossy(&run(&f, &["--help"]).stdout).contains("wasi"));
+    let _ = std::fs::remove_dir_all(&f.base);
+}
+
+#[test]
 fn area_scene_tells_the_same_scene_for_every_form() {
     let f = fixture::write(&fixture::dir("cli-scene"));
     let mut digests = Vec::new();

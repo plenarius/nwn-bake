@@ -216,6 +216,10 @@ pub fn run_with(
 /// `work(i)` for every `i` below `n`, on `jobs` threads (1 to 64), in `i`'s order. `work` must not panic (the caller catches).
 fn each<R: Send>(n: usize, jobs: usize, work: impl Fn(usize) -> R + Sync) -> Vec<R> {
     let next = AtomicUsize::new(0);
+    // (The browser build (WASI) has no threads: in turn, on this one.)
+    if cfg!(target_family = "wasm") {
+        return (0..n).map(work).collect();
+    }
     let slots: Vec<Mutex<Option<R>>> = (0..n).map(|_| Mutex::new(None)).collect();
     std::thread::scope(|s| {
         for _ in 0..jobs.clamp(1, 64).min(n.max(1)) {

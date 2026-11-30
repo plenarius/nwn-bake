@@ -78,9 +78,11 @@ impl Tlk {
 /// How to open the game.
 #[derive(Clone, Debug, Default)]
 pub struct GameOptions {
-    /// The install; found as the game finds it (`NWN_ROOT`, then the usual places) when None.
+    /// The install; found as the game finds it (`NWN_ROOT`, then the usual places) when None, except under WASI, where it must be
+    /// given.
     pub root: Option<PathBuf>,
-    /// The user folder (`hak/`, `tlk/`, `override/`); found as the game finds it (`NWN_HOME`, then the usual place) when None.
+    /// The user folder (`hak/`, `tlk/`, `override/`); found as the game finds it (`NWN_HOME`, then the usual place) when None,
+    /// except under WASI, where it is then none.
     pub user: Option<PathBuf>,
     /// Which haks to lay over the game.
     pub haks: Haks,
@@ -359,11 +361,15 @@ pub fn open(o: &GameOptions) -> Result<Game> {
 /// Opens the game as `o` says, its caches kept in `budget`'s pools, within its limits together with every other `Game` that shares
 /// it.
 pub fn open_in(o: &GameOptions, budget: &CacheBudget) -> Result<Game> {
+    // (The browser build (WASI) sees only the folders the page gives it: it looks for neither the install nor the user folder.)
+    let wasi = cfg!(target_os = "wasi");
     let mut install = match &o.root {
         Some(root) => {
             anyhow::ensure!(root.is_dir(), "{}: no such folder (the game install)", root.display());
-            GameInstall::new(root.clone(), o.user.clone().or_else(GameInstall::detect_user_dir), "en")
+            let user = if wasi { o.user.clone() } else { o.user.clone().or_else(GameInstall::detect_user_dir) };
+            GameInstall::new(root.clone(), user, "en")
         }
+        None if wasi => anyhow::bail!("no game install given: the browser build needs its folder (--root)"),
         None => {
             let mut gi = GameInstall::detect().context("no game install found: give its folder with --root, or set NWN_ROOT")?;
             if o.user.is_some() {
