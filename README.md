@@ -276,9 +276,14 @@ cargo run --release -p nwn-bake-app [-- <module>]
   light, shadows, roof cut including `ground:<metres>`, exposure, sun, shadow length). The game point under the pointer comes from
   the view's `matrix` and its depth picture; a click copies `X, Y, Z`. The area's doors and transition triggers are marked on
   the picture and listed, each a link to the area its `LinkedTo` tag is in.
+- **3D:** the area baked as `area-3d` bakes it (a job in the queue, the textures in one folder for every module) in a three.js
+  view: orbit, a walk at eye height that keeps to the `.floor` file's walkable floor, the placeables and doors on and off, and a
+  cut that hides what is above a height (on for interiors, whose ceilings the `.glb` keeps). A click on a placeable or a door
+  names its resref, tag, model and position; a door links to the area it leads to, in 3D or as the picture. The area screen's
+  "3D" button opens it, and its "Picture" button goes back.
 - **Jobs:** a bar per job, the areas that failed with their errors and a retry, cancel (the areas not yet started), the threads
-  and memory (`--jobs`, `--cache-mb`) with the measurements under Memory, and for every job the `nwn-bake area-iso` command that
-  does the same.
+  and memory (`--jobs`, `--cache-mb`) with the measurements under Memory, and for every job the `nwn-bake area-iso` (or
+  `area-3d`) command that does the same.
 - **Publish:** a folder of static pages, the layout `area-iso --all` writes plus `index.html` (the atlas) and a page per area with
   its views and its transitions as links. It opens from the folder (`file://`) and from any static host.
 
@@ -377,6 +382,9 @@ every Rust crate in the binary.
 The app is built with [Tauri](https://tauri.app/) (MIT or Apache-2.0). Its page includes
 `app/ui/vendor/browser_wasi_shim`: [browser_wasi_shim](https://github.com/bjorn3/browser_wasi_shim) 0.4.2 (npm
 `@bjorn3/browser_wasi_shim`, `dist/`), MIT or Apache-2.0, which runs nwn-bake's WebAssembly in the browser.
+Its 3D screen includes `app/ui/vendor/three`: [three.js](https://threejs.org/) r186 (npm `three` 0.186.0: `build/three.module.js`,
+`build/three.core.js` and, under `addons/`, `examples/jsm/`'s `OrbitControls.js`, `GLTFLoader.js`, `BufferGeometryUtils.js` and
+`SkeletonUtils.js`), MIT, the same release as the area editor's page.
 
 ## Licence
 

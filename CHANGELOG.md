@@ -6,6 +6,11 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
 
 ## Unreleased
 
+- **NWN Bake: an area in 3D (screen 5).** The area screen's "3D" button bakes the area as `area-3d` does, as a job in the queue
+  with its stages and cancel, and shows it with a vendored three.js (r186, the area editor's page's release): orbit, a walk on
+  the walkable floor at eye height, placeables and doors on and off, a cut for interiors' ceilings, and a click that names a
+  placeable's or a door's resref, tag and position, with a door's link to the area it leads to. The browser side asks the WASI
+  build for `area_3d`.
 - **The browser build: `nwn-bake wasi-request`.** One request (as `serve` takes them) a run, from a file or stdin, its answer to a
   file or stdout, for NWN Bake's page to run in a Worker on the visitor's own game folder. `scripts/build-wasm.sh` builds it for
   WASI without the `creature` feature, and CI keeps `nwn-bake.wasm`. Under WASI the game is only where `--root` says (no install

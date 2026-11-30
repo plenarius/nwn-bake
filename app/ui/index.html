@@ -8,6 +8,10 @@
         <title>NWN Bake</title>
         <link rel="icon" href="icon.svg" type="image/svg+xml">
         <link rel="stylesheet" href="app.css">
+        <!-- three.js for the 3D screen (vendor/three, the area editor's page's release), loaded when that screen opens. -->
+        <script type="importmap">
+            { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+        </script>
         <script type="module" src="js/main.js"></script>
     </head>
     <body>
@@ -17,6 +21,7 @@
                 <a href="#module" data-screen="module">Module</a>
                 <a href="#atlas" data-screen="atlas">Atlas</a>
                 <a href="#area" data-screen="area">Area</a>
+                <a href="#area3d" data-screen="area3d">3D</a>
                 <a href="#publish" data-screen="publish">Publish</a>
             </nav>
             <span id="module-name" class="muted"></span>
@@ -26,6 +31,7 @@
             <section id="screen-module" class="screen"></section>
             <section id="screen-atlas" class="screen"></section>
             <section id="screen-area" class="screen"></section>
+            <section id="screen-area3d" class="screen"></section>
             <section id="screen-publish" class="screen"></section>
         </main>
         <aside id="jobs" class="jobs" hidden></aside>

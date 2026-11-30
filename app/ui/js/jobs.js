@@ -7,7 +7,7 @@
 
 import { copy, fill, h, toast } from './dom.js';
 
-const KINDS = { atlas: 'Atlas', area: 'Area', publish: 'Publish' };
+const KINDS = { atlas: 'Atlas', area: 'Area', publish: 'Publish', area3d: '3D' };
 
 export class JobPanel {
     constructor(page, el) {

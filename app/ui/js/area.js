@@ -237,6 +237,7 @@ export class AreaScreen {
                 { class: 'toolbar' },
                 h('h2', {}, a.name ?? a.resref),
                 h('small', { class: 'muted' }, `${a.resref} · ${a.tileset} · ${a.tiles[0]}x${a.tiles[1]} · ${a.kind}`),
+                h('a', { class: 'button', href: `#area3d/${encodeURIComponent(a.resref)}` }, '3D'),
             ),
             form,
             h('div', { class: 'toolbar' }, this.tabs, h('span', {}, 'Under the pointer: ', this.point), this.note),
