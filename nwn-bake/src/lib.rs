@@ -6,6 +6,7 @@
 //! - [`iso`]: area pictures, drawn on the CPU from the four corners and from the top, with a manifest that maps game coordinates
 //!   to pixels ([`iso::batch`]: a whole module, with keys and a cache). The format is `docs/area-iso.md`.
 //! - [`area3d`]: an area as one glTF binary for a web page, each model stored once, with shared WebP textures (`docs/area-3d.md`).
+//! - [`compare`]: two versions of a module, area by area: which areas changed (by their scenes) and the rectangles that differ.
 //! - [`area`]: an area's scene (the tiles' triangles, water, placeables and doors) that both are built from; [`area::tileset`]: a
 //!   tileset as the game reads it.
 //! - `look` and `creature` (the `creature` feature): characters as parts, and pictures of creatures, items and placeables.
@@ -23,6 +24,7 @@
 
 pub mod area;
 pub mod area3d;
+pub mod compare;
 pub mod control;
 #[cfg(feature = "creature")]
 pub mod creature;
