@@ -1,48 +1,149 @@
 name: Release
 
-# On a version tag (v0.2.0): builds nwn-bake for Linux (x86-64, in a Debian 12 container, so it runs on glibc 2.36 and newer),
+# On a version tag (v0.8.0): builds nwn-bake for Linux (x86-64, in a Debian 12 container, so it runs on glibc 2.36 and newer),
 # Windows (x86-64, Authenticode-signed) and macOS (one universal binary for Apple silicon and Intel, signed with a Developer ID
-# and notarized), runs each on the made-up fixture, and publishes a GitHub release with an archive per platform (the binary,
+# and notarized), runs each on the made-up fixture, and makes a draft GitHub release with an archive per platform (the binary,
 # LICENSE, README.md, MOONGLOW.md and the third-party licences), SHA256SUMS and the complete source with every dependency
-# vendored, as the GPL asks. Run by hand, it builds and tests the binaries (the macOS one signed ad hoc, the Windows one
-# unsigned) and publishes nothing.
+# vendored, as the GPL asks. The release is published by hand.
+#
+# Beside the archives, NWN Bake, the desktop app (docs/DESIGN-app.md, question 5): an NSIS installer (per user) on Windows, one
+# universal .dmg on macOS, an AppImage and a .deb on Linux, built by Tauri with the same signing identities as the command. Each
+# is installed and started on its own system on the fixture (scripts/installer-smoke.sh). Tauri signs each system's update file
+# with the updater key (the AppImage, the NSIS installer, the macOS app as a .app.tar.gz), and the release carries each .sig and
+# latest.json, which installed apps read on the newest published release: nothing updates until the draft is published.
+#
+# Run by hand (workflow_dispatch), or on a pull request that changes how the releases are made, it builds and checks the same way
+# and keeps the installers and archives as the run's artifacts; it makes no release, its Windows builds are unsigned, its macOS
+# builds have only an ad-hoc signature, and the update files are signed with a throwaway key (deploy/release/updater-key.sh).
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/release.yml"
+      - "deploy/release/**"
+      - "scripts/installer-smoke.sh"
+      - "app/tauri.conf.json"
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
 
 jobs:
+  # The version, checked against a tag, and the third-party licences every archive and installer ships.
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Version
+        id: version
+        run: |
+          set -eu
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "the tag is $GITHUB_REF_NAME but Cargo.toml says $version" >&2; exit 1; }
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Rust (stable)
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Third-party licences (the command's and the app's)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o cargo-about.tgz https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/cargo-about-0.9.3-x86_64-unknown-linux-musl.tar.gz
+          echo "3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4  cargo-about.tgz" | sha256sum -c
+          mkdir x && tar -xzf cargo-about.tgz -C x
+          install -m 755 "$(find x -type f -name cargo-about | head -n 1)" "$HOME/.cargo/bin/cargo-about"
+          cd "$GITHUB_WORKSPACE"
+          # --fail: a crate whose licence cannot be shipped, or a clarification whose files changed (about.toml), stops the release.
+          mkdir bundle-extras
+          cargo about generate --workspace --all-features --fail --locked -o bundle-extras/THIRD-PARTY-LICENSES.html about.hbs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extras
+          path: bundle-extras/
+
   linux:
+    needs: prepare
     runs-on: ubuntu-latest
     container: rust:1-bookworm
     timeout-minutes: 60
+    # The updater key lives in the release environment, which only v* tags may use; other runs get no environment.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Tools
+      - name: Tools (glslang needs cmake and a C++ compiler; the app needs WebKitGTK)
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends cmake clang libclang-dev pkg-config git ca-certificates >/dev/null
+          apt-get install -y -qq --no-install-recommends cmake clang libclang-dev pkg-config git ca-certificates \
+            libwebkit2gtk-4.1-dev libxdo-dev file jq >/dev/null
       - name: Build
         env:
           NWN_BAKE_COMMIT: ${{ github.sha }}
         run: cargo build --release --locked -p nwn-bake-cli
       - name: Smoke test on the fixture
         run: scripts/smoke-test.sh "$PWD/target/release/nwn-bake"
+      - name: The fixture, for the installers' smoke tests
+        run: cargo run --release --locked -q -p nwn-bake --example fixture -- "$PWD/fixture" >/dev/null
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extras
+          path: bundle-extras
+      - name: The app (an AppImage and a .deb; the AppImage is the update)
+        shell: bash
+        env:
+          # No FUSE in the container: Tauri's AppImage tools unpack themselves and run from there.
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          NWN_BAKE_COMMIT: ${{ github.sha }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          deploy/release/tauri-cli.sh
+          mkdir app-out
+          . deploy/release/updater-key.sh app-out/updater.pub
+          # The AppImage's tools and runtime at fixed versions: Tauri and appimagetool would download some from releases that move.
+          export XDG_CACHE_HOME="$RUNNER_TEMP/cache"
+          LDAI_RUNTIME_FILE=$(deploy/release/appimage-tools.sh fetch "$XDG_CACHE_HOME/tauri")
+          export LDAI_RUNTIME_FILE
+          cargo tauri build --ci --bundles appimage,deb --config deploy/release/tauri.json
+          deploy/release/appimage-tools.sh check "$XDG_CACHE_HOME/tauri" target/release/bundle/appimage/*.AppImage
+          # Named as the archives are (Tauri names them after the app, with a space); the .deb as Debian names packages.
+          cp target/release/bundle/appimage/*.AppImage "app-out/nwn-bake-app-$VERSION-linux-x86_64.AppImage"
+          cp target/release/bundle/appimage/*.AppImage.sig "app-out/nwn-bake-app-$VERSION-linux-x86_64.AppImage.sig"
+          cp target/release/bundle/deb/*.deb "app-out/nwn-bake-app_${VERSION}_amd64.deb"
+          ls -l app-out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bin-linux-x86_64
           path: target/release/nwn-bake
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-linux-x86_64
+          path: app-out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fixture
+          path: fixture/
 
   windows:
+    needs: prepare
     runs-on: windows-latest
-    timeout-minutes: 60
-    # Azure's signing sign-in trusts only the release environment, which only v* tags may use; a manual run signs nothing.
+    timeout-minutes: 75
+    # Azure's signing sign-in and the updater key trust only the release environment, which only v* tags may use.
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     permissions:
       contents: read
@@ -55,8 +156,10 @@ jobs:
         env:
           NWN_BAKE_COMMIT: ${{ github.sha }}
         run: cargo build --release --locked -p nwn-bake-cli
-      - name: Sign
-        # Authenticode signature from Azure Artifact Signing, so SmartScreen and antivirus see a verified publisher.
+      - name: Sign in to Azure Artifact Signing (version tags)
+        # An Authenticode signature, so SmartScreen and antivirus see a verified publisher. The access token (about an hour) signs
+        # the command here and, through Tauri, the app's program, installer and uninstaller below; jsign reads it from a file, so
+        # no command line carries it.
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
@@ -64,8 +167,8 @@ jobs:
           AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
         run: |
           set -euo pipefail
-          JSIGN=jsign-7.6.jar
-          curl -fsSLO "https://github.com/ebourg/jsign/releases/download/7.6/${JSIGN}"
+          JSIGN="$RUNNER_TEMP/jsign-7.6.jar"
+          curl -fsSL -o "$JSIGN" https://github.com/ebourg/jsign/releases/download/7.6/jsign-7.6.jar
           echo "6cf58aa080e7ff82656f320cff8d4a3bff30408df8766806dcba3740dd839fa5  $JSIGN" | sha256sum -c -
           OIDC="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://AzureADTokenExchange" | jq -r .value)"
@@ -74,29 +177,80 @@ jobs:
             --federated-token "$OIDC" --allow-no-subscriptions >/dev/null
           TOKEN="$(az account get-access-token --resource https://codesigning.azure.net --query accessToken -o tsv)"
           echo "::add-mask::${TOKEN}"
-          java -jar "$JSIGN" --storetype TRUSTEDSIGNING --keystore eus.codesigning.azure.net \
-            --storepass "$TOKEN" --alias orthartifacts/orthca-public \
+          az logout
+          printf '%s' "$TOKEN" > "$RUNNER_TEMP/azure-token"
+          # Tauri's sign command (bundle.windows.signCommand): the same jsign line, %1 being each file Tauri signs.
+          jq -n --arg java "$(cygpath -w "$(command -v java)")" --arg jsign "$(cygpath -w "$JSIGN")" \
+            --arg token "file:$(cygpath -w "$RUNNER_TEMP/azure-token")" \
+            '{bundle: {windows: {signCommand: {cmd: $java, args: ["-jar", $jsign, "--storetype", "TRUSTEDSIGNING",
+              "--keystore", "eus.codesigning.azure.net", "--storepass", $token, "--alias", "orthartifacts/orthca-public",
+              "--tsaurl", "http://timestamp.acs.microsoft.com", "--tsmode", "RFC3161", "%1"]}}}}' > "$RUNNER_TEMP/tauri-sign.json"
+      - name: Sign the command (version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar "$RUNNER_TEMP/jsign-7.6.jar" --storetype TRUSTEDSIGNING --keystore eus.codesigning.azure.net \
+            --storepass "file:$RUNNER_TEMP/azure-token" --alias orthartifacts/orthca-public \
             --tsaurl http://timestamp.acs.microsoft.com --tsmode RFC3161 \
             target/release/nwn-bake.exe
-          az logout
-          rm -f "$JSIGN"
+          status=$(powershell -NoProfile -Command "(Get-AuthenticodeSignature target/release/nwn-bake.exe).Status")
+          echo "Authenticode: $status"
+          [ "$(echo "$status" | tr -d '\r')" = Valid ]
       # Run on the signed binary, so a signing problem fails here and not on a user's machine.
       - name: Smoke test on the fixture
         shell: bash
         run: scripts/smoke-test.sh "$PWD/target/release/nwn-bake.exe"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extras
+          path: bundle-extras
+      - name: The app (an NSIS installer, per user, which is the update too; Tauri signs it on version tags)
+        shell: bash
+        env:
+          NWN_BAKE_COMMIT: ${{ github.sha }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          deploy/release/tauri-cli.sh
+          mkdir app-out
+          # (Tauri signs the update file last, after the installer's Authenticode signature: the .sig is of the installer that ships.)
+          . deploy/release/updater-key.sh app-out/updater.pub
+          sign=()
+          [ ! -f "$RUNNER_TEMP/tauri-sign.json" ] || sign=(--config "$RUNNER_TEMP/tauri-sign.json")
+          cargo tauri build --ci --bundles nsis --config deploy/release/tauri.json "${sign[@]}"
+          cp target/release/bundle/nsis/*-setup.exe "app-out/nwn-bake-app-$VERSION-windows-x86_64-setup.exe"
+          cp target/release/bundle/nsis/*-setup.exe.sig "app-out/nwn-bake-app-$VERSION-windows-x86_64-setup.exe.sig"
+          ls -l app-out
+          # Tauri signs the program, packs it, then puts the unsigned one back in target/: the packed copy is the one that ships.
+          7z x -y -o"$RUNNER_TEMP/packed" app-out/*-setup.exe nwn-bake-app.exe >/dev/null
+          for f in app-out/*-setup.exe "$RUNNER_TEMP/packed/nwn-bake-app.exe"; do
+            status=$(powershell -NoProfile -Command "(Get-AuthenticodeSignature '$(cygpath -w "$f")').Status" | tr -d '\r')
+            echo "Authenticode, $(basename "$f"): $status"
+            [ "${#sign[@]}" -eq 0 ] || [ "$status" = Valid ]
+          done
+      - name: Remove the signing token (version tags)
+        if: always() && startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/azure-token" "$RUNNER_TEMP/tauri-sign.json" "$RUNNER_TEMP/jsign-7.6.jar"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bin-windows-x86_64
           path: target/release/nwn-bake.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-windows-x86_64
+          path: app-out/
 
   macos:
+    needs: prepare
     runs-on: macos-latest
-    # Apple's first notarizations for an account can take a while; the notary wait has its own 1 h limit.
-    timeout-minutes: 150
-    # The signing secrets live in an environment that only v* tags may use; a manual run gets none and signs ad hoc.
+    # Apple's notary service can take a while, the first submissions of an account most of all; each wait has its own 1 h limit.
+    timeout-minutes: 180
+    # The signing secrets and the updater key live in the release environment, which only v* tags may use.
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
-    env:
-      SIGN: ${{ startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust (stable, both targets)
@@ -112,67 +266,104 @@ jobs:
           mkdir -p universal
           lipo -create -output universal/nwn-bake target/aarch64-apple-darwin/release/nwn-bake target/x86_64-apple-darwin/release/nwn-bake
           lipo -info universal/nwn-bake
-      - name: Signing keychain
-        if: env.SIGN == 'true'
+          # Apple silicon runs nothing unsigned: test builds keep this ad-hoc signature, a version tag replaces it below.
+          codesign --force --sign - universal/nwn-bake
+      - name: The signing keychain (version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
           P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_P8 }}
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: |
-          set -eu
+          set -euo pipefail
           keychain="$RUNNER_TEMP/signing.keychain-db"
           keychain_password=$(openssl rand -hex 24)
           security create-keychain -p "$keychain_password" "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
+          # No auto-lock while the notary service is waited for.
+          security set-keychain-settings "$keychain"
           security unlock-keychain -p "$keychain_password" "$keychain"
           printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
-          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -f pkcs12 -P "$P12_PASSWORD" -T /usr/bin/codesign
           rm -f "$RUNNER_TEMP/developer-id.p12"
           # Lets codesign use the key without a UI prompt, which would hang the runner.
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-      - name: Sign
-        env:
-          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk -v team="($TEAM_ID)\"" '/"Developer ID Application: / && index($0, team) { print $2; exit }')
+          [ -n "$identity" ] || { echo "no Developer ID Application identity for team $TEAM_ID" >&2; exit 1; }
+          # (The certificate's SHA-1, for the steps below: not a secret.)
+          echo "SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary-key.p8"
+      - name: Sign the command with the Developer ID (version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           set -eu
-          if [ "$SIGN" = true ]; then
-            keychain="$RUNNER_TEMP/signing.keychain-db"
-            identity=$(security find-identity -v -p codesigning "$keychain" |
-              grep "Developer ID Application: .*($TEAM_ID)" | head -n1 | awk '{print $2}')
-            [ -n "$identity" ] || { echo "no Developer ID Application identity for team $TEAM_ID" >&2; exit 1; }
-            # Hardened runtime and a secure timestamp are what notarization requires.
-            codesign --force --options runtime --timestamp --keychain "$keychain" --sign "$identity" universal/nwn-bake
-          else
-            codesign --force --sign - universal/nwn-bake
-          fi
+          # Hardened runtime and a secure timestamp are what notarization requires.
+          codesign --force --options runtime --timestamp --keychain "$RUNNER_TEMP/signing.keychain-db" --sign "$SIGNING_IDENTITY" universal/nwn-bake
           codesign --verify --strict --verbose=2 universal/nwn-bake
           codesign --display --verbose=2 universal/nwn-bake
       # Run on the signed binary, so a hardened-runtime problem fails here and not on a user's machine.
       - name: Smoke test on the fixture
         run: scripts/smoke-test.sh "$PWD/universal/nwn-bake"
-      - name: Notarize
-        if: env.SIGN == 'true'
+      - name: Notarize the command (version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
-          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_P8 }}
+          NOTARY_KEY_PATH: ${{ runner.temp }}/notary-key.p8
           NOTARY_KEY_ID: ${{ vars.APPLE_NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ vars.APPLE_NOTARY_ISSUER_ID }}
         run: |
           set -eu
-          key="$RUNNER_TEMP/notary-key.p8"
-          printf '%s\n' "$NOTARY_KEY" > "$key"
           ditto -c -k --keepParent universal/nwn-bake "$RUNNER_TEMP/nwn-bake-notarize.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/nwn-bake-notarize.zip" --key "$key" --key-id "$NOTARY_KEY_ID" \
-            --issuer "$NOTARY_ISSUER_ID" --wait --timeout 1h --output-format json | tee "$RUNNER_TEMP/notary.json"
-          status=$(jq -r .status "$RUNNER_TEMP/notary.json")
-          if [ "$status" != Accepted ]; then
-            xcrun notarytool log "$(jq -r .id "$RUNNER_TEMP/notary.json")" --key "$key" --key-id "$NOTARY_KEY_ID" \
-              --issuer "$NOTARY_ISSUER_ID" || true
-            echo "notarization: $status" >&2
-            exit 1
-          fi
+          deploy/release/notarize.sh "$RUNNER_TEMP/nwn-bake-notarize.zip"
           # A bare binary cannot be stapled; Gatekeeper looks the ticket up online on first run.
-      - name: Remove signing keychain and keys
-        if: always()
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extras
+          path: bundle-extras
+      - name: The app (universal, in a .dmg, and the update, a .app.tar.gz; Tauri signs, notarizes and staples it on version tags)
+        env:
+          # Tauri notarizes with the same App Store Connect key, and staples the ticket to the app.
+          APPLE_API_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && vars.APPLE_NOTARY_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ startsWith(github.ref, 'refs/tags/v') && vars.APPLE_NOTARY_ISSUER_ID || '' }}
+          APPLE_API_KEY_PATH: ${{ startsWith(github.ref, 'refs/tags/v') && format('{0}/notary-key.p8', runner.temp) || '' }}
+          NWN_BAKE_COMMIT: ${{ github.sha }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          deploy/release/tauri-cli.sh
+          mkdir app-out
+          . deploy/release/updater-key.sh app-out/updater.pub
+          # The Developer ID on version tags (with the hardened runtime, Tauri's default), else an ad-hoc signature: Apple
+          # silicon runs nothing unsigned.
+          identity=${SIGNING_IDENTITY:--}
+          [ -n "$APPLE_API_KEY" ] || unset APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
+          cargo tauri build --ci --target universal-apple-darwin --bundles app,dmg --config deploy/release/tauri.json \
+            --config "{\"bundle\": {\"macOS\": {\"signingIdentity\": \"$identity\"}}}"
+          bundle=target/universal-apple-darwin/release/bundle
+          cp $bundle/dmg/*.dmg "app-out/nwn-bake-app-$VERSION-macos-universal.dmg"
+          # The app as signed, notarized and stapled, packed by Tauri for the updater.
+          cp $bundle/macos/*.app.tar.gz "app-out/nwn-bake-app-$VERSION-macos-universal.app.tar.gz"
+          cp $bundle/macos/*.app.tar.gz.sig "app-out/nwn-bake-app-$VERSION-macos-universal.app.tar.gz.sig"
+          ls -l app-out
+      - name: Notarize and staple the .dmg (version tags)
+        # The app inside has its ticket already; the .dmg gets its own, so Gatekeeper checks the download offline too.
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          NOTARY_KEY_PATH: ${{ runner.temp }}/notary-key.p8
+          NOTARY_KEY_ID: ${{ vars.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ vars.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          dmg=$(ls app-out/*.dmg)
+          codesign --verify --strict --verbose=2 "$dmg"
+          deploy/release/notarize.sh "$dmg"
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+      - name: Remove the signing keychain and keys
+        if: always() && startsWith(github.ref, 'refs/tags/v')
         run: |
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/notary-key.p8" "$RUNNER_TEMP/nwn-bake-notarize.zip"
@@ -180,63 +371,69 @@ jobs:
         with:
           name: bin-macos-universal
           path: universal/nwn-bake
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-macos-universal
+          path: app-out/
 
   source:
+    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust (stable)
         run: rustup toolchain install stable --profile minimal && rustup default stable
-      - name: Third-party licences
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          curl -fsSL -o cargo-about.tgz https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/cargo-about-0.9.3-x86_64-unknown-linux-musl.tar.gz
-          echo "3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4  cargo-about.tgz" | sha256sum -c
-          mkdir x && tar -xzf cargo-about.tgz -C x
-          install -m 755 "$(find x -type f -name cargo-about | head -n 1)" "$HOME/.cargo/bin/cargo-about"
-          cd "$GITHUB_WORKSPACE"
-          # --fail: a crate whose licence cannot be shipped, or a clarification whose files changed (about.toml), stops the release.
-          cargo about generate --workspace --all-features --fail --locked -o THIRD-PARTY-LICENSES.html about.hbs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extras
+          path: bundle-extras
       - name: Source with every dependency
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -eu
-          version=${GITHUB_REF_NAME#v}
-          name=nwn-bake-$version-source
+          name=nwn-bake-$VERSION-source
           mkdir -p "dist/$name/.cargo"
           git archive HEAD | tar -x -C "dist/$name"
-          cp THIRD-PARTY-LICENSES.html "dist/$name/"
+          cp bundle-extras/THIRD-PARTY-LICENSES.html "dist/$name/"
           (cd "dist/$name" && cargo vendor --locked vendor > .cargo/config.toml)
+          # The app's crates are in it (app/ is in the workspace), so the app builds from it offline as the command does.
+          for crate in tauri tauri-build tauri-plugin-updater wry; do ls -d "dist/$name/vendor/$crate" >/dev/null; done
           tar -C dist -czf "$name.tar.gz" "$name"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: source
-          path: |
-            nwn-bake-*-source.tar.gz
-            THIRD-PARTY-LICENSES.html
+          path: nwn-bake-*-source.tar.gz
 
-  publish:
-    needs: [linux, windows, macos, source]
-    # Only a version tag makes a release. A manual run (workflow_dispatch) builds and tests the binaries and stops here.
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+  package:
+    needs: [prepare, linux, windows, macos, source]
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
-      - name: Archives and SHA256SUMS
+      - name: minisign, which checks the update files' signatures
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends minisign >/dev/null
+      - name: Archives, installers, latest.json and SHA256SUMS
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '' }}
         run: |
           set -eu
-          version=${GITHUB_REF_NAME#v}
-          mkdir dist
-          docs="LICENSE README.md MOONGLOW.md CHANGELOG.md artifacts/source/THIRD-PARTY-LICENSES.html"
+          mkdir dist keys
+          # Each signature is checked against the key it was made with: on a version tag, the key built into the app.
+          for p in windows-x86_64 macos-universal linux-x86_64; do
+            # (Windows' jq writes CRLF.)
+            tr -d '\r' < "artifacts/app-$p/updater.pub" > "keys/$p.pub" && rm "artifacts/app-$p/updater.pub"
+            [ -z "$TAG" ] || [ "$(cat "keys/$p.pub")" = "$(jq -r .plugins.updater.pubkey app/tauri.conf.json)" ]
+          done
+          cp artifacts/app-windows-x86_64/* artifacts/app-macos-universal/* artifacts/app-linux-x86_64/* dist/
+          docs="LICENSE README.md MOONGLOW.md CHANGELOG.md artifacts/extras/THIRD-PARTY-LICENSES.html"
           pack() { # <platform> <binary> <zip|tar>
-            dir="nwn-bake-$version-$1"
+            dir="nwn-bake-$VERSION-$1"
             mkdir "$dir"
             cp "$2" "$dir/"
             chmod +x "$dir/$(basename "$2")"
@@ -247,13 +444,86 @@ jobs:
           pack windows-x86_64 artifacts/bin-windows-x86_64/nwn-bake.exe zip
           pack macos-universal artifacts/bin-macos-universal/nwn-bake tar
           cp artifacts/source/nwn-bake-*-source.tar.gz dist/
+          # What the app shows before it updates: this version's section of the changelog.
+          awk -v v="## $VERSION" '$0 == v {f = 1; next} /^## / {if (f) exit} f' CHANGELOG.md > update-notes.md
+          python3 -I deploy/release/latest-json.py "$VERSION" dist keys update-notes.md > dist/latest.json
+          jq -c '{version, pub_date, platforms: (.platforms | map_values(.url))}' dist/latest.json
           (cd dist && sha256sum * > SHA256SUMS)
           cat dist/SHA256SUMS
+          ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/*
+
+  smoke:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux-x86_64, installers: "amd64.deb linux-x86_64.AppImage" }
+          - { os: windows-latest, platform: windows-x86_64, installers: "windows-x86_64-setup.exe" }
+          - { os: macos-latest, platform: macos-universal, installers: "macos-universal.dmg" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fixture
+          path: fixture
+      - name: The display and screenshot tools (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb xauth dbus-x11 imagemagick >/dev/null
+      - name: Install the app and start it on the fixture
+        env:
+          # A version tag's installers must be signed (and on macOS notarized and stapled) as well.
+          INSTALLER_SMOKE_SIGNED: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '' }}
+        run: |
+          set -eu
+          mkdir -p screens
+          for kind in ${{ matrix.installers }}; do
+            scripts/installer-smoke.sh "$(ls dist/nwn-bake-app*$kind)" fixture 240 "screens/$kind.png"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screens-${{ matrix.platform }}
+          path: screens/
+          if-no-files-found: ignore
+
+  publish:
+    needs: [package, smoke]
+    # Only a version tag makes a release, and only a draft: it is published by hand.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
       - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           draft: true
           files: dist/*
           body: |
+            **NWN Bake, the app:** `nwn-bake-app-*-windows-x86_64-setup.exe` (Windows, installs for you alone, no administrator),
+            `nwn-bake-app-*-macos-universal.dmg` (macOS 11 and newer: drag NWN Bake to Applications), and for Linux the
+            `.AppImage` or the `.deb` (Debian 12, Ubuntu 22.04 and newer). It updates itself: when a newer release is out, the bar
+            offers it and asks before it downloads, checks and installs it. The `.sig` files, the macOS `.app.tar.gz` and
+            `latest.json` are what its updater reads. **The command:** the `nwn-bake-*-<platform>` archives, as before.
+
             The source is GPL-3.0-or-later. These binaries include Moonglow (GPL-3.0-only), so they are under GPL-3.0. The complete
             source of the binaries, every dependency included, is `nwn-bake-*-source.tar.gz`. See CHANGELOG.md for what changed.
             Needs a legally obtained Neverwinter Nights: Enhanced Edition install; ships none of its content.

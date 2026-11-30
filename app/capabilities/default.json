@@ -13,6 +13,8 @@
     "allow-start-job",
     "allow-cancel-job",
     "allow-jobs",
-    "allow-publish"
+    "allow-publish",
+    "allow-update",
+    "allow-install-update"
   ]
 }

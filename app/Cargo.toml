@@ -25,6 +25,7 @@ serde_json.workspace = true
 sha2.workspace = true
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2"
 
 [features]
 # The app's page built into the program, so `cargo build` makes a program that runs on its own (Tauri's CLI sets it as well).

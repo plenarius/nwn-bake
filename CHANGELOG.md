@@ -11,6 +11,10 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
   the walkable floor at eye height, placeables and doors on and off, a cut for interiors' ceilings, and a click that names a
   placeable's or a door's resref, tag and position, with a door's link to the area it leads to. The browser side asks the WASI
   build for `area_3d`.
+- **NWN Bake's installers, signed, with updates.** A version tag's release also builds the app: an NSIS installer (per user) on
+  Windows, one universal `.dmg` on macOS, an AppImage and a `.deb` on Linux, signed with the command's identities, each installed
+  and started on the fixture in CI (`scripts/installer-smoke.sh`). The app reads `latest.json` on the newest release and offers a
+  newer version in its bar, installing it only on a yes, after checking its signature. The command's archives are unchanged.
 - **The browser build: `nwn-bake wasi-request`.** One request (as `serve` takes them) a run, from a file or stdin, its answer to a
   file or stdout, for NWN Bake's page to run in a Worker on the visitor's own game folder. `scripts/build-wasm.sh` builds it for
   WASI without the `creature` feature, and CI keeps `nwn-bake.wasm`. Under WASI the game is only where `--root` says (no install

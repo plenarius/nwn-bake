@@ -12,6 +12,7 @@
 //!   `job-stage` event, and a job ended a `job` event.
 //! - `publish`: a job that writes the static site ([`mod@publish`]).
 //! - A job of kind `area3d` bakes areas in 3D for screen 5 ([`mod@area3d`]).
+//! - `update`, `install_update`: a newer release, offered in the bar and installed on the person's yes ([`mod@update`]).
 //!
 //! `nwn-bake-app <module>` opens that module at the start. The page reads the pictures from the app's cache folder through
 //! Tauri's asset protocol.
@@ -24,6 +25,7 @@ mod jobs;
 mod module;
 mod publish;
 mod settings;
+mod update;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -292,7 +294,20 @@ fn publish(app: tauri::State<'_, Shared>, dest: String, request: serde_json::Map
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![status, pick, set_game, set_settings, open_module, start_job, cancel_job, jobs, publish])
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            status,
+            pick,
+            set_game,
+            set_settings,
+            open_module,
+            start_job,
+            cancel_job,
+            jobs,
+            publish,
+            update::update,
+            update::install_update,
+        ])
         .setup(|tauri_app| {
             let paths = tauri_app.path();
             let config = paths.app_config_dir()?;
@@ -323,6 +338,9 @@ fn main() {
                 start_module: std::env::args_os().nth(1).map(PathBuf::from),
             });
             tauri_app.manage(app);
+            let updates = Arc::new(update::Updates::new());
+            update::check(tauri_app.handle().clone(), updates.clone());
+            tauri_app.manage(updates);
             // (NWN_BAKE_APP_SCREEN opens a screen at once, `atlas` or `area/<resref>`: for the smoke test's pictures.)
             let screen = std::env::var("NWN_BAKE_APP_SCREEN").map_or_default(|s| format!("#{s}"));
             WebviewWindowBuilder::new(tauri_app, "main", WebviewUrl::App(format!("index.html{screen}").into()))
