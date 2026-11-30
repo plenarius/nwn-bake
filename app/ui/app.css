@@ -205,6 +205,11 @@ h4 {
     margin-bottom: 10px;
 }
 
+.panel.drop {
+    outline: 2px dashed var(--accent);
+    outline-offset: 2px;
+}
+
 .panel label,
 .game-form label {
     display: block;

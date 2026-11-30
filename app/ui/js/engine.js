@@ -159,11 +159,47 @@ class BrowserEngine {
             }
         }
         const folder = what !== 'module';
+        // (The folder picker asks "let the site view files?"; the folder field below makes the browser call it an upload.)
+        if (folder && globalThis.showDirectoryPicker) {
+            let dir;
+            try {
+                dir = await globalThis.showDirectoryPicker({ id: what, mode: 'read' });
+            } catch (err) {
+                if (err?.name === 'AbortError') return null;
+                throw err;
+            }
+            return this.mountFolder(what, dir.name, await handleFiles(dir));
+        }
         const files = await chooseFiles(folder ? null : '.mod,.nwm,.erf', title, folder);
         if (!files?.length) return null;
         if (!folder) return this.call('mount-module', files[0].name, [{ path: files[0].name, file: files[0] }]);
         const name = files[0].webkitRelativePath.split('/')[0];
         const list = files.map(f => ({ path: f.webkitRelativePath.split('/').slice(1).join('/'), file: f }));
+        return this.mountFolder(what, name, list);
+    }
+
+    /** A file or folder dropped on the page (`DataTransferItem.webkitGetAsEntry()`, taken in the drop event): no browser asks
+     *  anything for it. `what`: `module` (a `.mod` or a module folder) or `folder` (the game's folder, else a user folder).
+     *  Answers what `pick` would, with `what` set to what it was taken for. */
+    async drop(what, entry) {
+        if (!entry) return null;
+        if (entry.isFile) {
+            if (what !== 'module') throw new Error(`${entry.name} is a file: drop a folder here.`);
+            const file = await new Promise((ok, fail) => entry.file(ok, fail));
+            return { what: 'module', value: await this.call('mount-module', file.name, [{ path: file.name, file }]) };
+        }
+        const list = await entryFiles(entry);
+        const top = new Set(list.map(f => f.path.split('/')[0]));
+        let as = 'module-folder';
+        if (what !== 'module') {
+            if (list.some(f => f.path === 'data/nwn_base.key') || top.has('lang')) as = 'game';
+            else if (['hak', 'tlk', 'override', 'modules', 'nwn.ini'].some(n => top.has(n))) as = 'user';
+            else throw new Error(`${entry.name} is neither the game's folder (data/ and lang/) nor a user folder (hak/, tlk/).`);
+        }
+        return { what: as, value: await this.mountFolder(as, entry.name, list) };
+    }
+
+    mountFolder(what, name, list) {
         if (what === 'module-folder') return this.call('mount-module', name, list);
         return this.call('set-folder', what, name, list);
     }
@@ -223,6 +259,31 @@ class BrowserEngine {
 }
 
 /** Files from a file field the page makes for the moment (a folder's, with `folder`); null when none are chosen. */
+/** A folder from showDirectoryPicker as `{ path, file }`, the path from inside it. A File is read only when nwn-bake asks. */
+async function handleFiles(dir, prefix = '') {
+    const out = [];
+    for await (const [name, handle] of dir.entries()) {
+        if (handle.kind === 'file') out.push({ path: prefix + name, file: await handle.getFile() });
+        else out.push(...(await handleFiles(handle, `${prefix}${name}/`)));
+    }
+    return out;
+}
+
+/** A folder dropped (a FileSystemDirectoryEntry), the same way. */
+async function entryFiles(dir, prefix = '') {
+    const reader = dir.createReader();
+    const out = [];
+    for (;;) {
+        // (readEntries answers a batch at a time, an empty one at the end.)
+        const batch = await new Promise((ok, fail) => reader.readEntries(ok, fail));
+        if (!batch.length) return out;
+        for (const e of batch) {
+            if (e.isFile) out.push({ path: prefix + e.name, file: await new Promise((ok, fail) => e.file(ok, fail)) });
+            else out.push(...(await entryFiles(e, `${prefix}${e.name}/`)));
+        }
+    }
+}
+
 function chooseFiles(accept, title, folder) {
     return new Promise(resolve => {
         const input = document.createElement('input');
