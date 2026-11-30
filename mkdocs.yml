@@ -1,0 +1,92 @@
+# The handbook site, built from docs/ with MkDocs and the Material theme (requirements-docs.txt pins them). The docs workflow
+# builds it with --strict on every pull request and publishes it to GitHub Pages on every merge to main, with /try/.
+site_name: NWN Bake
+site_description: Pictures, 3D areas and characters from Neverwinter Nights modules, as an app, a command and a library.
+site_url: https://baker.layonara.com/
+repo_url: https://github.com/plenarius/nwn-bake
+repo_name: plenarius/nwn-bake
+edit_uri: edit/main/docs/
+copyright: Copyright (C) 2026 plenarius. GPL-3.0-or-later. Made by the team behind <a href="https://www.layonara.com/">Layonara</a>.
+
+docs_dir: docs
+strict: true
+
+theme:
+  name: material
+  # (The app's icon, app/ui/icon.svg: scripts/mkdocs_hooks.py adds it to the site.)
+  logo: assets/icon.svg
+  favicon: assets/icon.svg
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep orange
+      accent: amber
+      toggle:
+        icon: material/weather-night
+        name: Dark
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep orange
+      accent: amber
+      toggle:
+        icon: material/weather-sunny
+        name: Light
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+    - toc.follow
+
+plugins:
+  - search
+  - glightbox:
+      skip_classes:
+        - no-lightbox
+
+# Links between pages and to headings must resolve, or the strict build fails the pull request.
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+# Rewrites links to files outside docs/ (the README, the source) into links to them on GitHub, and adds the app's icon.
+hooks:
+  - scripts/mkdocs_hooks.py
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+
+nav:
+  - Home: index.md
+  - The app:
+      - Install: install.md
+      - Screen by screen: app.md
+  - Reference:
+      - Area pictures (area-iso): area-iso.md
+      - Areas in 3D (area-3d): area-3d.md
+      - Scenes (scene): scene.md
+      - Two versions (compare): compare.md
+      - The serve protocol: serve.md
+  - Internals:
+      - The app's design: DESIGN-app.md
+      - Testing: testing.md
