@@ -326,7 +326,7 @@ the WASI build's entry point and has not been run yet.
 | `thumb <file.utc> <out.png> [size [yaw]] [--items dir]` | A picture of a creature |
 | `item-thumb <file.uti> <out.png> [width [height [yaw]]]` | A picture of an item |
 | `placeable-thumb <row> <out.png> [width [height [yaw]]] [--tex old=new ...]` | A picture of a `placeables.2da` row |
-| `placeables <out.json>` | Every `placeables.2da` row with a model: origin, size and bounds, its walkmesh's footprint, particles, light, textures |
+| `placeables <out.json>` | Every `placeables.2da` row with a model: origin, size and bounds, its walkmesh's footprint, particles (an emitter that draws as it stands), light, textures |
 | `textures <row>` | The textures a placeable's model draws with |
 | `kind <texture> <0\|1>`, `plt <texture> <out.png>`, `plain <texture> <out.png>`, `palettes <out-dir>` | Textures and PLT palettes as PNG |
 | `resources <out.json>` | The names of the icons (TGA, PLT and DDS named `i...`) and weapon part models the game has, for a list of item appearances |
@@ -335,7 +335,10 @@ A creature blueprint (`.utc`) names the items it wears by resref; a character (`
 `look` and `thumb` look such an item up in the folder `--items` names first (`<resref>.uti` or nwn_gff's `<resref>.uti.json`,
 subfolders too: a module's own items, as a nasher project keeps them), then in the user folder's override and haks, then in
 the game. An item found nowhere is left off the creature, and a line on stderr names it and its slot
-(`warning: equipped item not found, drawn without it: nw_ashsw001 (lefthand)`); `--strict-items` makes that an error. These
+(`warning: equipped item not found, drawn without it: nw_ashsw001 (lefthand)`); `--strict-items` makes that an error. An item
+found that the creature may not wear is left off as the game takes it off when it loads the creature (it lacks every feat the item
+needs, such as a martial weapon's proficiency, or a use limitation leaves it out), with a line saying why (`warning: equipped item
+not worn, drawn without it: nw_wswss001 (righthand): the game takes it off: ...`); that is never an error. These
 commands, and `item-thumb`, read nwn_gff's JSON (`.utc.json`, `.uti.json`) as well as binary files.
 
 `part`'s spec is a pose (`anim`, `t`) and a `base` and a `part` as `describe` and `look` print them (`nwn_bake::look::PartSpec`:

@@ -189,12 +189,18 @@ fn item_lookup(dir: Option<&Path>, strict: bool) -> Result<nwn_bake::items::Item
     Ok(items.strict(strict))
 }
 
-/// A warning a line for each equipped item that was not found.
+/// A warning a line for each equipped item drawn without: not found, or one the game takes off the creature.
 #[cfg(feature = "creature")]
 fn warn_missing_items(missing: &[nwn_bake::items::MissingItem]) {
     for m in missing {
-        note!("warning: equipped item not found, drawn without it: {m}");
+        note!("warning: {}, drawn without it: {m}", item_warning(m));
     }
+}
+
+/// What a warning calls an equipped item drawn without.
+#[cfg(feature = "creature")]
+fn item_warning(m: &nwn_bake::items::MissingItem) -> &'static str {
+    if m.taken_off.is_some() { "equipped item not worn" } else { "equipped item not found" }
 }
 
 /// The areas a command works on: the same rules for `area-iso`, `area-3d` and `area-scene`.
@@ -946,7 +952,7 @@ fn run(command: Cmd) -> Result<i32> {
             let drawn = nwn_bake::scene::render(&game, &gpu()?, &spec, &items, &out, frames_dir.as_deref())?;
             for (i, o) in drawn.objects.iter().enumerate() {
                 for m in &o.missing_items {
-                    note!("warning: object {i}: equipped item not found, drawn without it: {m}");
+                    note!("warning: object {i}: {}, drawn without it: {m}", item_warning(m));
                 }
                 if !o.missing_models.is_empty() {
                     note!("object {i}: missing models: {:?}", o.missing_models);

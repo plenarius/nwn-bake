@@ -605,14 +605,19 @@ pub fn project(m: &[[f32; 4]; 2], p: [f32; 3]) -> [f32; 2] {
 // A creature and its items (not written by `write`: a test that wants them adds `kit_hak` to the user folder).
 
 /// The creature kit's hak: appearance.2da row 0, a full-body (`F`) creature whose model is `fx_body`; baseitems.2da row 0, a
-/// one-piece item kind `fxrod` drawn as `fxrod_<ModelPart1>` (`fxrod_001`, `fxrod_002`); and the game's own item blueprint
-/// [`GAME_ROD`] (`fxrod_002`).
+/// one-piece item kind `fxrod` drawn as `fxrod_<ModelPart1>` (`fxrod_001`, `fxrod_002`), and row 1 the same drawn but needing feat 45
+/// (a martial weapon's proficiency); and the game's own item blueprint [`GAME_ROD`] (`fxrod_002`).
 pub fn kit_hak() -> Vec<(String, ResType, Vec<u8>)> {
     let f = |n: &str, t: ResType, d: Vec<u8>| (n.to_string(), t, d);
     let mesh = |name: &str| trimesh(&format!("{name}_m"), name, "fx_marker", &square(0.0), &QUAD);
     vec![
         f("appearance", ResType::TWODA, b"2DA V2.0\n\n   LABEL RACE MODELTYPE WEAPONSCALE\n0  FxBody fx_body F 1\n".to_vec()),
-        f("baseitems", ResType::TWODA, b"2DA V2.0\n\n   label ItemClass ModelType WeaponWield\n0  FxRod fxrod 0 ****\n".to_vec()),
+        f(
+            "baseitems",
+            ResType::TWODA,
+            b"2DA V2.0\n\n   label ItemClass ModelType WeaponWield ReqFeat0\n0  FxRod fxrod 0 **** ****\n1  FxBlade fxrod 0 **** 45\n"
+                .to_vec(),
+        ),
         f("fx_body", ResType::MDL, model("fx_body", "character", &[mesh("fx_body")])),
         f("fxrod_001", ResType::MDL, model("fxrod_001", "item", &[mesh("fxrod_001")])),
         f("fxrod_002", ResType::MDL, model("fxrod_002", "item", &[mesh("fxrod_002")])),
@@ -626,6 +631,11 @@ pub const GAME_ROD: &str = "fx_gamerod";
 /// An item blueprint `resref` of the kit's item kind, drawn as `fxrod_<part>`.
 pub fn rod(resref: &str, part: u8) -> Gff {
     gff(b"UTI ", &[("BaseItem", Value::Int(0)), ("ModelPart1", Value::Byte(part)), ("TemplateResRef", self::resref(resref))])
+}
+
+/// An item blueprint `resref` of the kit's item kind that needs feat 45 (baseitems.2da row 1), drawn as `fxrod_<part>`.
+pub fn blade(resref: &str, part: u8) -> Gff {
+    gff(b"UTI ", &[("BaseItem", Value::Int(1)), ("ModelPart1", Value::Byte(part)), ("TemplateResRef", self::resref(resref))])
 }
 
 /// A creature blueprint of the kit's appearance wearing `equipped`: (`Equip_ItemList` slot id, item resref) each.
