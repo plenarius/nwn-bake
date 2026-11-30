@@ -23,6 +23,7 @@
 
 pub mod area;
 pub mod area3d;
+pub mod control;
 #[cfg(feature = "creature")]
 pub mod creature;
 #[cfg(feature = "creature")]

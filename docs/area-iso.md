@@ -250,8 +250,10 @@ The cache folder (`--cache <dir>`) holds `v1/exact/<ab>/<key>/` (each view's pic
 `<view>.depth.png`, and `manifest.json`), `v1/quick/<ab>/<key>` (the exact key a quick key was found to have) and `v1/files.json`.
 Nothing is removed from it; delete it to start again.
 
-Each finished area is a line on stderr (`[n/total] area: rendered (views and sizes); check, scene, drawing and writing seconds`),
-and stdout has one JSON line per area at the end, in the order asked: `area`, `status` (`ok` or `failed`), `action`, `manifest`,
+Each finished area is a line on stderr (`[n/total] area: rendered (views and sizes); check, scene, drawing and writing seconds`);
+with one area, each stage is an indented line too as it ends (`area: scene built in 1.20 s`, `area: view sw drawn in 0.85 s`,
+`area: files written in 0.02 s`), so a large area shows its progress before its line. stdout has one JSON line per area at
+the end, in the order asked: `area`, `status` (`ok` or `failed`), `action`, `manifest`,
 `key`, `quick_key`, `roof_cut_m`, `views` (each drawn view's seconds and exposure gain) and `seconds`. The exit code is 3 when any
 area failed, and 2 on misuse (an unknown option, a value that does not parse, `--all` with areas named), found before anything
 is read.
@@ -259,7 +261,11 @@ is read.
 ## serve
 
 `nwn-bake serve` answers the same requests for single areas (`area_iso` and `area_iso_key`), with the same options and the same
-manifests: see `serve.md`. Its `--cache-mb` bounds the games of every hak list it opens together.
+manifests: see `serve.md`. A program that runs batches itself calls the library: `nwn_bake::iso::batch::run_with` takes a
+`nwn_bake::control::Control`, a flag that cancels the batch and a function told of each area's stages (scene built, each view
+drawn, files written, each with its time). A cancelled area's `action` is `cancelled`, its line's `status` too, and it writes no
+picture or manifest; in `manifest.jsonl` an area cancelled with no pictures has the lines of one that failed, with the error
+`cancelled`. Its `--cache-mb` bounds the games of every hak list it opens together.
 
 ## Schemas
 

@@ -33,6 +33,7 @@ use sha2::{Digest, Sha256};
 
 use super::{Drawn, Inputs, IsoOptions, OptionsInfo, OutOptions, Prepared, Renderer, View};
 use crate::area::{Scene, SceneOptions};
+use crate::control::{Control, Stage, is_cancelled};
 use crate::game::{Game, Tlk};
 use crate::module::{AreaFiles, ModuleSource};
 use crate::sync::{Recover, caught};
@@ -81,6 +82,8 @@ pub enum Action {
     Rendered,
     /// It could not be drawn: `error` says why.
     Failed,
+    /// The batch was cancelled ([`crate::control::Cancel`]) before its files were written: none were.
+    Cancelled,
 }
 
 /// One area's result.
@@ -117,6 +120,15 @@ pub struct Seconds {
 }
 
 impl AreaResult {
+    /// `ok`, `failed` or `cancelled`, as `area-iso`'s lines and `index.json` have it.
+    pub fn status(&self) -> &'static str {
+        match self.action {
+            Action::Failed => "failed",
+            Action::Cancelled => "cancelled",
+            _ => "ok",
+        }
+    }
+
     /// The line `area-iso` prints for it.
     pub fn line(&self) -> Value {
         match &self.manifest {
@@ -126,7 +138,9 @@ impl AreaResult {
                 "views": self.views.iter().map(|(v, s, e)| json!({ "view": v, "seconds": s, "exposure": e })).collect::<Vec<_>>(),
                 "seconds": self.seconds,
             }),
-            None => json!({ "area": self.resref, "status": "failed", "action": self.action, "error": self.error, "seconds": self.seconds }),
+            None => {
+                json!({ "area": self.resref, "status": self.status(), "action": self.action, "error": self.error, "seconds": self.seconds })
+            }
         }
     }
 }
@@ -483,6 +497,8 @@ enum Checked {
 /// An area to draw: its prepared scene, and what its manifest needs.
 struct ToDraw {
     resref: String,
+    /// Its place in the batch's list of areas.
+    index: usize,
     /// The scene without its triangles, water and textures (the prepared copy has them).
     scene: Scene,
     title: Option<String>,
@@ -566,20 +582,31 @@ impl Batch<'_> {
         self.write_out_manifest(resref, cached.clone(), quick)
     }
 
-    /// Checks area `resref`: done already (in the output folder or the cache), failed, or to be drawn.
-    fn check(&self, resref: &str) -> Checked {
+    /// Checks area `resref` (number `index` of the batch): done already (in the output folder or the cache), failed, cancelled, or
+    /// to be drawn.
+    fn check(&self, resref: &str, index: usize, control: &Control<'_>) -> Checked {
         let started = Instant::now();
         let mut seconds = Seconds::default();
-        match self.check_inner(resref, started, &mut seconds) {
+        match self.check_inner(resref, index, control, started, &mut seconds) {
             Ok(c) => c,
             Err(e) => {
                 seconds.check = started.elapsed().as_secs_f64() - seconds.scene;
-                Checked::Done(self.result(resref, Action::Failed, None, Some(format!("{e:#}")), seconds))
+                Checked::Done(self.stopped(resref, &e, seconds))
             }
         }
     }
 
-    fn check_inner(&self, resref: &str, started: Instant, seconds: &mut Seconds) -> Result<Checked> {
+    /// The result of an area that stopped with `e`: cancelled, or failed.
+    fn stopped(&self, resref: &str, e: &anyhow::Error, seconds: Seconds) -> AreaResult {
+        if is_cancelled(e) {
+            self.result(resref, Action::Cancelled, None, None, seconds)
+        } else {
+            self.result(resref, Action::Failed, None, Some(format!("{e:#}")), seconds)
+        }
+    }
+
+    fn check_inner(&self, resref: &str, index: usize, control: &Control<'_>, started: Instant, seconds: &mut Seconds) -> Result<Checked> {
+        control.check()?;
         let job = self.job;
         let game = self.game;
         if job.strict && !game.missing_haks().is_empty() {
@@ -617,6 +644,7 @@ impl Batch<'_> {
         let resources = game.resources_digest(&scene.reads);
         let key = self.keys.exact(&resref, &inputs, title.as_deref(), &resources);
         seconds.scene = t.elapsed().as_secs_f64();
+        control.tell(&resref, index, Stage::Scene, seconds.scene);
         drop(area);
         if !job.force {
             if let Some(m) = &out
@@ -642,6 +670,7 @@ impl Batch<'_> {
                 return Ok(Checked::Done(self.result(&resref, Action::Cached, Some(m), None, *seconds)));
             }
         }
+        control.check()?;
         let prepared = super::prepare(&scene, &job.iso)?;
         // (What the manifest needs of the scene is kept; the prepared copy has what is drawn.)
         scene.triangles = Vec::new();
@@ -650,6 +679,7 @@ impl Batch<'_> {
         let views = job.iso.views.len();
         Ok(Checked::Draw(Box::new(ToDraw {
             resref,
+            index,
             scene,
             title,
             inputs,
@@ -665,8 +695,10 @@ impl Batch<'_> {
     }
 
     /// Draws view number `i` of `d` and makes its files.
-    fn draw_view(&self, d: &ToDraw, i: usize) -> Result<()> {
+    fn draw_view(&self, d: &ToDraw, i: usize, control: &Control<'_>) -> Result<()> {
+        control.check()?;
         let view = self.job.iso.views[i];
+        let started = Instant::now();
         let mut drawn = d.prepared.draw(view);
         let opaque = !matches!(self.job.iso.background, super::Background::Transparent);
         let picture = Arc::new(super::encode(&drawn.picture, self.job.out.format, opaque)?);
@@ -680,13 +712,17 @@ impl Batch<'_> {
             dp.values = Vec::new();
         }
         d.drawn.locked()[i] = Some(DrawnView { drawn, picture, depth });
+        control.tell(&d.resref, d.index, Stage::View(view), started.elapsed().as_secs_f64());
         Ok(())
     }
 
     /// Writes a drawn area: the output folder, then the cache.
-    fn finish(&self, d: &ToDraw) -> AreaResult {
+    fn finish(&self, d: &ToDraw, control: &Control<'_>) -> AreaResult {
         let ToDraw { resref, scene, title, inputs, resources, key, quick, prepared, seconds, .. } = d;
         let (mut seconds, key, quick) = (*seconds, key.clone(), quick.clone());
+        if control.cancelled() {
+            return self.result(resref, Action::Cancelled, None, None, seconds);
+        }
         let t = Instant::now();
         let views: Vec<DrawnView> = match std::mem::take(&mut *d.drawn.locked()).into_iter().collect::<Option<Vec<_>>>() {
             Some(v) => v,
@@ -741,6 +777,9 @@ impl Batch<'_> {
             Ok(value)
         })();
         seconds.write = t.elapsed().as_secs_f64();
+        if written.is_ok() {
+            control.tell(resref, d.index, Stage::Written, seconds.write);
+        }
         match written {
             Ok(m) => AreaResult { views: times, ..self.result(resref, Action::Rendered, Some(m), None, seconds) },
             Err(e) => self.result(resref, Action::Failed, None, Some(format!("{e:#}")), seconds),
@@ -796,6 +835,22 @@ pub fn run(
     files: Option<&FileDigests>,
     report: &(dyn Fn(&AreaResult) + Sync),
 ) -> Result<Vec<AreaResult>> {
+    run_with(game, source, areas, job, files, report, &Control::default())
+}
+
+/// [`run`], stopped by `control`'s flag and telling its function of each area's stages ([`crate::control`]): [`Stage::Scene`] for
+/// an area whose scene was built, then for one drawn each [`Stage::View`] and [`Stage::Written`]. Once the flag is set, every area
+/// not yet written ends [`Action::Cancelled`], with `report` called for it as for any other; with `job.index` the index is still
+/// written, a cancelled area keeping the pictures it had.
+pub fn run_with(
+    game: &Game,
+    source: &dyn AreaSource,
+    areas: &[String],
+    job: &Job,
+    files: Option<&FileDigests>,
+    report: &(dyn Fn(&AreaResult) + Sync),
+    control: &Control<'_>,
+) -> Result<Vec<AreaResult>> {
     std::fs::create_dir_all(&job.out.dir).with_context(|| format!("making {}", job.out.dir.display()))?;
     let jobs = job.jobs.max(1);
     let batch = Batch {
@@ -809,8 +864,6 @@ pub fn run(
     let results: Mutex<Vec<Option<AreaResult>>> = Mutex::new(areas.iter().map(|_| None).collect());
     let queue: Mutex<(VecDeque<Task>, usize)> = Mutex::new(((0..areas.len()).map(Task::Area).collect(), 0));
     let wake = Condvar::new();
-    // Which area each drawing belongs to, for its result's place.
-    let place_of: Mutex<HashMap<String, usize>> = Mutex::new(HashMap::new());
     let done = |i: usize, r: AreaResult| {
         // (A report that panics, a progress line written to a closed stderr say, loses that line, not the area or the batch.)
         let _ = caught(|| report(&r));
@@ -842,11 +895,10 @@ pub fn run(
                     // (However the task ends, panic included, it leaves the count; else the other threads would wait for ever.)
                     let _in_flight = InFlight { queue: &queue, wake: &wake };
                     match task {
-                        Task::Area(i) => match caught(|| batch.check(&areas[i])) {
+                        Task::Area(i) => match caught(|| batch.check(&areas[i], i, control)) {
                             Ok(Checked::Done(r)) => done(i, r),
                             Ok(Checked::Draw(d)) => {
                                 let views = d.prepared.views().len();
-                                place_of.locked().insert(d.resref.clone(), i);
                                 let shared: Arc<ToDraw> = Arc::from(d);
                                 let mut q = queue.locked();
                                 for v in (0..views).rev() {
@@ -857,14 +909,15 @@ pub fn run(
                             Err(e) => done(i, failed(&areas[i], e, Seconds::default())),
                         },
                         Task::View(d, v) => {
-                            if let Err(e) = caught(|| batch.draw_view(&d, v)).and_then(|r| r) {
+                            if let Err(e) = caught(|| batch.draw_view(&d, v, control)).and_then(|r| r)
+                                && !is_cancelled(&e)
+                            {
                                 d.errors.locked().push(format!("view {}: {e:#}", batch.job.iso.views[v].name()));
                             }
                             // (The last view of an area to be drawn writes it.)
                             if d.left.fetch_sub(1, Ordering::AcqRel) == 1 {
-                                let i = place_of.locked().remove(&d.resref).unwrap_or(0);
-                                let r = caught(|| batch.finish(&d)).unwrap_or_else(|e| failed(&d.resref, e, d.seconds));
-                                done(i, r);
+                                let r = caught(|| batch.finish(&d, control)).unwrap_or_else(|e| failed(&d.resref, e, d.seconds));
+                                done(d.index, r);
                             }
                         }
                     }
@@ -904,9 +957,11 @@ pub fn write_index(job: &Job, results: &[AreaResult]) -> Result<()> {
                 }
             }
             None => {
+                // (A cancelled area with no pictures is one that failed to a reader of these lines.)
+                let error = if r.action == Action::Cancelled { Some("cancelled") } else { r.error.as_deref() };
                 for v in &job.iso.views {
                     lines.push_str(
-                        &json!({ "resref": r.resref, "view": v, "version": super::VERSION, "status": "failed", "error": r.error })
+                        &json!({ "resref": r.resref, "view": v, "version": super::VERSION, "status": "failed", "error": error })
                             .to_string(),
                     );
                     lines.push('\n');
@@ -915,7 +970,7 @@ pub fn write_index(job: &Job, results: &[AreaResult]) -> Result<()> {
         }
         index.push(json!({
             "resref": r.resref,
-            "status": if r.action == Action::Failed { "failed" } else { "ok" },
+            "status": r.status(),
             "manifest": m.as_ref().map(|_| manifest_file),
             "key": m.as_ref().map_or(Value::Null, |m| m["key"].clone()),
             "quick_key": m.as_ref().map_or(Value::Null, |m| m["quick_key"].clone()),
@@ -1241,6 +1296,20 @@ impl Service {
             }
             None => bail!("{}", r.error.unwrap_or_else(|| "failed".into())),
         }
+    }
+
+    /// `area_3d`: areas baked as `area-3d` bakes them, [`Service::jobs`] at a time; answers `{"areas": [..], "textures_written": n}`,
+    /// each area as `area-3d`'s stdout line ([`crate::area3d::batch::AreaResult`]). An area that fails is in the list, not an error.
+    #[cfg(feature = "webp")]
+    pub fn area_3d(&self, r: &crate::area3d::batch::Request) -> Result<Value> {
+        let source = ModuleSource::open(&r.module)?;
+        let areas = r.areas_of(&source)?;
+        let haks = r.haks.clone().unwrap_or_else(|| source.haks().to_vec());
+        let tlk = Tlk::given_or_module(r.tlk.clone(), source.tlk().map(str::to_string));
+        let game = self.game(haks, tlk.clone())?;
+        let job = r.job(tlk.recorded(&game), self.jobs)?;
+        let (results, written) = crate::area3d::batch::run(&game, &source, &areas, &job, crate::area3d::webp, &|_| {});
+        Ok(json!({ "areas": results, "textures_written": written }))
     }
 
     /// `area_iso_key`: the area's quick and exact keys (the exact one builds its scene, nothing is drawn), whether the cache has

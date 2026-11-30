@@ -84,34 +84,6 @@ fn parse_webp_quality(v: &str) -> Result<f32, String> {
     v.parse().ok().filter(|q: &f32| (0.0..=100.0).contains(q)).ok_or_else(|| "0 to 100".into())
 }
 
-/// `path` relative to `from` (both made absolute), with `/`; None when there is no such path (another drive).
-fn relative(from: &Path, path: &Path) -> Option<String> {
-    let abs = |p: &Path| -> Option<PathBuf> {
-        let p = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().ok()?.join(p) };
-        // (Lexically: the folders may not exist yet.)
-        let mut out = PathBuf::new();
-        for c in p.components() {
-            match c {
-                std::path::Component::ParentDir => {
-                    out.pop();
-                }
-                std::path::Component::CurDir => {}
-                c => out.push(c),
-            }
-        }
-        Some(out)
-    };
-    let (from, path) = (abs(from)?, abs(path)?);
-    let (a, b): (Vec<_>, Vec<_>) = (from.components().collect(), path.components().collect());
-    if a.first() != b.first() {
-        return None;
-    }
-    let common = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
-    let mut parts: Vec<String> = std::iter::repeat_n("..".to_string(), a.len() - common).collect();
-    parts.extend(b[common..].iter().map(|c| c.as_os_str().to_string_lossy().to_string()));
-    Some(parts.join("/"))
-}
-
 /// The draft in `path` (`-`: stdin), checked.
 fn read_draft(path: &Path) -> Result<Draft> {
     let bytes = if path == Path::new("-") {
@@ -133,9 +105,8 @@ pub fn run(a: Area3dArgs) -> Result<usize> {
     let out = a.out;
     let tex_dir = a.tex_dir.unwrap_or_else(|| out.join("tex"));
     o.tex_uri = match a.tex_uri {
-        Some(u) if u.is_empty() || u.ends_with('/') => u,
-        Some(u) => format!("{u}/"),
-        None => match relative(&out, &tex_dir) {
+        Some(u) => area3d::uri_prefix(&u),
+        None => match area3d::relative_uri(&out, &tex_dir) {
             Some(r) => format!("{r}/"),
             None => crate::misuse("area-3d", "--tex-dir is on another drive than --out: give --tex-uri"),
         },
@@ -172,6 +143,7 @@ pub fn run(a: Area3dArgs) -> Result<usize> {
         let s = &r.seconds;
         match r.action {
             Action::Failed => note!("[{n}/{total}] {}: failed: {}", r.area, r.error.as_deref().unwrap_or("?")),
+            Action::Cancelled => note!("[{n}/{total}] {}: cancelled", r.area),
             Action::Baked => note!(
                 "[{n}/{total}] {}: baked, {} bytes, {} textures in {:.2} s (scene {:.2}, placements {:.2}, textures {:.2}, glb {:.2}, write {:.2})",
                 r.area,
@@ -191,7 +163,11 @@ pub fn run(a: Area3dArgs) -> Result<usize> {
         Some(d) => d,
         None => &source,
     };
-    let (results, written) = batch::run(&game, from, &areas, &job, area3d::webp, &progress);
+    let control = nwn_bake::control::Control {
+        cancel: None,
+        stage: (total == 1).then_some(&crate::note_stage as &(dyn Fn(&nwn_bake::control::Event<'_>) + Sync)),
+    };
+    let (results, written) = batch::run_with(&game, from, &areas, &job, area3d::webp, &progress, &control);
     let failed = results.iter().filter(|r| r.action == Action::Failed).count();
     let mut stdout = std::io::stdout().lock();
     for r in &results {
@@ -212,8 +188,10 @@ mod tests {
 
     #[test]
     fn the_texture_folder_is_named_relative_to_the_output_folder() {
-        assert_eq!(relative(Path::new("/a/out"), Path::new("/a/out/tex")).as_deref(), Some("tex"));
-        assert_eq!(relative(Path::new("/a/out/glb"), Path::new("/a/tex")).as_deref(), Some("../../tex"));
-        assert_eq!(relative(Path::new("/a/out/./glb/"), Path::new("/a/out/x/../tex")).as_deref(), Some("../tex"));
+        assert_eq!(area3d::relative_uri(Path::new("/a/out"), Path::new("/a/out/tex")).as_deref(), Some("tex"));
+        assert_eq!(area3d::relative_uri(Path::new("/a/out/glb"), Path::new("/a/tex")).as_deref(), Some("../../tex"));
+        assert_eq!(area3d::relative_uri(Path::new("/a/out/./glb/"), Path::new("/a/out/x/../tex")).as_deref(), Some("../tex"));
+        assert_eq!(area3d::uri_prefix("tex"), "tex/");
+        assert_eq!(area3d::uri_prefix(""), "");
     }
 }

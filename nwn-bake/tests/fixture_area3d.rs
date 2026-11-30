@@ -485,3 +485,98 @@ fn a_panic_fails_its_area_and_the_batch_ends() {
     }
     let _ = std::fs::remove_dir_all(&f.base);
 }
+
+/// Every file under `dir`, relative, sorted (hidden ones too: a temporary file left behind would show).
+fn all_files(dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                out.push(p.strip_prefix(dir).unwrap().to_string_lossy().into_owned());
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn the_batch_tells_each_stage_and_stops_when_cancelled() {
+    use nwn_bake::control::{Cancel, Control, Stage};
+    use std::sync::Mutex;
+
+    let f = fixture::write(&fixture::dir("a3d-cancel"));
+    let g = open(&f);
+    let source = ModuleSource::open(&f.module_mod()).unwrap();
+    let areas: Vec<String> = ["fx_main", "fx_mark", "fx_flat"].map(String::from).to_vec();
+    let out = f.base.join("out");
+    let job = Job {
+        options: Options::default(),
+        out: out.clone(),
+        tex_dir: out.join("tex"),
+        cache: None,
+        force: false,
+        strict: false,
+        jobs: 1,
+        tlk: None,
+    };
+
+    // Each area baked tells its four stages, in order; areas already current tell none.
+    let seen = Mutex::new(Vec::new());
+    let tell = |e: &nwn_bake::control::Event<'_>| seen.lock().unwrap().push((e.area.to_string(), e.index, e.stage));
+    let control = Control { cancel: None, stage: Some(&tell) };
+    let (r, _) = batch::run_with(&g, &source, &areas[..1], &job, raw, &|_| {}, &control);
+    assert_eq!(r[0].action, Action::Baked);
+    let stages = [Stage::Scene, Stage::Placements, Stage::Glb, Stage::Written];
+    assert_eq!(*seen.lock().unwrap(), stages.map(|s| ("fx_main".to_string(), 0, s)));
+    seen.lock().unwrap().clear();
+    let (r, _) = batch::run_with(&g, &source, &areas[..1], &job, raw, &|_| {}, &control);
+    assert_eq!(r[0].action, Action::Current);
+    assert!(seen.lock().unwrap().is_empty());
+    std::fs::remove_dir_all(&out).unwrap();
+
+    // Cancelled before the run: every area cancelled, nothing written, `done` called for each.
+    let cancel = Cancel::new();
+    cancel.cancel();
+    let reported = Mutex::new(0);
+    let (r, written) = batch::run_with(
+        &g,
+        &source,
+        &areas,
+        &job,
+        raw,
+        &|_| *reported.lock().unwrap() += 1,
+        &Control { cancel: Some(&cancel), stage: None },
+    );
+    assert!(r.iter().all(|r| r.action == Action::Cancelled && r.error.is_none()), "{r:?}");
+    assert_eq!((*reported.lock().unwrap(), written), (3, 0));
+    assert_eq!(all_files(&out), Vec::<String>::new());
+
+    // Cancelled as the first area's scene is built, at each stage in turn: no area writes its .glb, floor or manifest, and no
+    // temporary file is left.
+    for at in [Stage::Scene, Stage::Placements, Stage::Glb] {
+        let cancel = Cancel::new();
+        let stop = |e: &nwn_bake::control::Event<'_>| {
+            if e.stage == at {
+                cancel.cancel();
+            }
+        };
+        let (r, _) = batch::run_with(&g, &source, &areas, &job, raw, &|_| {}, &Control { cancel: Some(&cancel), stage: Some(&stop) });
+        assert!(r.iter().all(|r| r.action == Action::Cancelled), "{at:?}: {r:?}");
+        let files = all_files(&out);
+        assert!(files.iter().all(|f| f.starts_with("tex/") && !f.contains(".part") && !f.contains(".tmp")), "{at:?}: {files:?}");
+    }
+
+    // A run after a cancel bakes as if none had happened, to the same bytes as a run never cancelled.
+    let (r, _) = batch::run(&g, &source, &areas, &job, raw, &|_| {});
+    assert!(r.iter().all(|r| r.action == Action::Baked), "{r:?}");
+    let glb = std::fs::read(out.join("fx_main.glb")).unwrap();
+    let fresh = f.base.join("fresh");
+    batch::run(&g, &source, &areas, &Job { out: fresh.clone(), tex_dir: fresh.join("tex"), ..job.clone() }, raw, &|_| {});
+    assert_eq!(std::fs::read(fresh.join("fx_main.glb")).unwrap(), glb);
+    let _ = std::fs::remove_dir_all(&f.base);
+}

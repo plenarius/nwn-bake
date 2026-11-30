@@ -33,6 +33,20 @@ macro_rules! note {
 
 mod area3d;
 
+/// A stage of one area's work, as a progress line (`nwn_bake::control`): printed when one area is drawn, where the batch's line
+/// per area comes only at its end.
+fn note_stage(e: &nwn_bake::control::Event<'_>) {
+    use nwn_bake::control::Stage;
+    let what = match e.stage {
+        Stage::Scene => "scene built".to_string(),
+        Stage::Placements => "placements made".to_string(),
+        Stage::View(v) => format!("view {} drawn", v.name()),
+        Stage::Glb => "textures and glb made".to_string(),
+        Stage::Written => "files written".to_string(),
+    };
+    note!("  {}: {what} in {:.2} s", e.area, e.seconds);
+}
+
 /// Misuse: an unknown command or option, a missing argument, a value that does not parse.
 const EXIT_MISUSE: i32 = 2;
 /// A batch (`area-iso`, `area-3d`) in which an area failed; the others were done.
@@ -923,7 +937,7 @@ fn serve(g: &CharGame) -> Result<()> {
     // A baker that stays: the game and the device are opened once. One request per line on stdin, `{"in": <bic>, "dir": <parts folder>,
     // "anim": "pause1", "t": 0}`; one answer per line on stdout, the `look` result or `{"error": ...}`. Ends when stdin does.
     // Also pictures (`thumb`: a creature, an item with `item`, a placeables.2da row with `placeable` and `textures`) and a placeable's
-    // textures (`{"textures_of": row}`), and areas: `{"area_iso": {..}}` and `{"area_iso_key": {..}}` (`nwn_bake::iso::batch::AreaRequest`,
+    // textures (`{"textures_of": row}`), and areas: `{"area_iso": {..}}`, `{"area_iso_key": {..}}` (`nwn_bake::iso::batch::AreaRequest`,
     // `docs/area-iso.md`, `docs/serve.md`), and scenes (`{"scene": {..}, "out": ..}`, `docs/scene.md`). Areas, `textures_of` and
     // `placeables_index` need no GPU.
     #[derive(serde::Deserialize)]
@@ -956,6 +970,8 @@ fn serve(g: &CharGame) -> Result<()> {
         area_iso: Option<nwn_bake::iso::batch::AreaRequest>,
         /// An area's keys, and whether the cache and the output folder have its pictures.
         area_iso_key: Option<nwn_bake::iso::batch::AreaRequest>,
+        /// Areas in 3D (`nwn_bake::area3d::batch::Request`): answers each area's result, as `area-3d`'s lines.
+        area_3d: Option<nwn_bake::area3d::batch::Request>,
         /// A look or a creature's picture: a folder of item blueprints looked in first for the items a .utc names (`--items`).
         items: Option<String>,
         /// With it, an equipped item not found fails the request (`--strict-items`).
@@ -1000,13 +1016,16 @@ fn serve(g: &CharGame) -> Result<()> {
             if let Some(a) = &r.area_iso_key {
                 return Ok(areas.area_iso_key(a)?.to_string());
             }
+            if let Some(a) = &r.area_3d {
+                return Ok(areas.area_3d(a)?.to_string());
+            }
             if r.input.is_empty()
                 && r.textures_of.is_none()
                 && r.placeables_index.is_none()
                 && (r.placeable.is_none() || r.thumb.is_none())
                 && r.scene.is_none()
             {
-                bail!("unknown request: give `in`, `textures_of`, `placeables_index`, `scene`, `area_iso` or `area_iso_key`");
+                bail!("unknown request: give `in`, `textures_of`, `placeables_index`, `scene`, `area_iso`, `area_iso_key` or `area_3d`");
             }
             if let Some(spec) = &r.scene {
                 spec.check()?;
@@ -1280,6 +1299,7 @@ fn area_iso(a: AreaIsoArgs) -> Result<usize> {
         let n = count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         let s = &r.seconds;
         match (&r.action, &r.manifest) {
+            (Action::Cancelled, _) => note!("[{n}/{total}] {}: cancelled", r.resref),
             (Action::Failed, _) | (_, None) => note!("[{n}/{total}] {}: failed: {}", r.resref, r.error.as_deref().unwrap_or("?")),
             (action, Some(m)) => {
                 let views = m["views"].as_array().map_or_default(|v| {
@@ -1305,7 +1325,11 @@ fn area_iso(a: AreaIsoArgs) -> Result<usize> {
             }
         }
     };
-    let results = batch::run(&game, &source, &areas, &job, files.as_ref(), &report)?;
+    let control = nwn_bake::control::Control {
+        cancel: None,
+        stage: (total == 1).then_some(&note_stage as &(dyn Fn(&nwn_bake::control::Event<'_>) + Sync)),
+    };
+    let results = batch::run_with(&game, &source, &areas, &job, files.as_ref(), &report, &control)?;
     if let Some((n, bytes)) = files.as_ref().map(FileDigests::read).filter(|&(n, _)| n > 0) {
         let kept = if cache.is_some() { "; kept with the cache" } else { "" };
         note!("keys: read {n} of the game's files ({:.1} GB) for their digests{kept}", bytes as f64 / 1e9);

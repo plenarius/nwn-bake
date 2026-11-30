@@ -34,6 +34,7 @@ use sha2::{Digest, Sha256};
 
 use crate::area::scene::placements::{Placements, placements};
 use crate::area::{Kind, Light, Part, Scene, SceneOptions};
+use crate::control::Stage;
 use crate::game::Game;
 use crate::module::AreaFiles;
 use crate::sync::Recover;
@@ -458,6 +459,39 @@ pub struct Timings {
     pub glb: f64,
 }
 
+/// `prefix` as a texture URI's start: empty, or ending in `/`.
+pub fn uri_prefix(prefix: &str) -> String {
+    if prefix.is_empty() || prefix.ends_with('/') { prefix.to_string() } else { format!("{prefix}/") }
+}
+
+/// `path` relative to `from` (both made absolute, lexically: the folders may not exist yet), with `/`: what `area-3d` puts before
+/// a texture's name by default, the texture folder seen from the output folder. None when there is no such path (another drive).
+pub fn relative_uri(from: &Path, path: &Path) -> Option<String> {
+    let abs = |p: &Path| -> Option<PathBuf> {
+        let p = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().ok()?.join(p) };
+        let mut out = PathBuf::new();
+        for c in p.components() {
+            match c {
+                std::path::Component::ParentDir => {
+                    out.pop();
+                }
+                std::path::Component::CurDir => {}
+                c => out.push(c),
+            }
+        }
+        Some(out)
+    };
+    let (from, path) = (abs(from)?, abs(path)?);
+    let (a, b): (Vec<_>, Vec<_>) = (from.components().collect(), path.components().collect());
+    if a.first() != b.first() {
+        return None;
+    }
+    let common = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let mut parts: Vec<String> = std::iter::repeat_n("..".to_string(), a.len() - common).collect();
+    parts.extend(b[common..].iter().map(|c| c.as_os_str().to_string_lossy().to_string()));
+    Some(parts.join("/"))
+}
+
 /// A game position as glTF's (Y up).
 pub fn y_up(p: [f32; 3]) -> [f32; 3] {
     [p[0], p[2], -p[1]]
@@ -492,6 +526,19 @@ fn text(s: &mg_gff::Struct, label: &str) -> String {
 /// manifest (`key` goes into the manifest; `inputs` is what the area was baked from). Fails when the placements do not give the
 /// scene's triangles.
 pub fn bake(game: &Game, area: &AreaFiles, o: &Options, tex: &TextureFiles, inputs: Inputs, key: Option<String>) -> Result<Baked> {
+    bake_in(game, area, o, tex, inputs, key, &mut |_, _| Ok(()))
+}
+
+/// [`bake`], calling `step` after each stage with its time: an error from `step` (a cancel) stops the bake there.
+pub(crate) fn bake_in(
+    game: &Game,
+    area: &AreaFiles,
+    o: &Options,
+    tex: &TextureFiles,
+    inputs: Inputs,
+    key: Option<String>,
+    step: &mut dyn FnMut(Stage, f64) -> Result<()>,
+) -> Result<Baked> {
     let mut timings = Timings::default();
     let started = Instant::now();
     // (The update fills the options a later scene has: the texture threads of the pictures' batch.)
@@ -499,14 +546,18 @@ pub fn bake(game: &Game, area: &AreaFiles, o: &Options, tex: &TextureFiles, inpu
     let so = SceneOptions { objects: o.objects, ..Default::default() };
     let scene = crate::area::scene(game, area, &so)?;
     timings.scene = started.elapsed().as_secs_f64();
+    step(Stage::Scene, timings.scene)?;
     let started = Instant::now();
     let placed = placements(game, area, &so, &scene)?;
     placed.check(&scene).with_context(|| format!("{}: the placements are not the scene", area.resref))?;
     timings.placements = started.elapsed().as_secs_f64();
+    step(Stage::Placements, timings.placements)?;
     let title = area.are.root.locstring("Name").and_then(|n| game.locstring(n)).map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
     let doors = doors(game, area, &placed);
     let objects = objects(area);
-    write(&scene, &placed, &objects, doors, title, o, tex, inputs, key, timings)
+    let baked = write(&scene, &placed, &objects, doors, title, o, tex, inputs, key, timings)?;
+    step(Stage::Glb, baked.timings.textures + baked.timings.glb)?;
+    Ok(baked)
 }
 
 /// The `.git`'s placeables' and doors' tags and blueprints (`TemplateResRef`), by (is a door, index in its list).

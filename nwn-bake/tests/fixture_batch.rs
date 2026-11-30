@@ -542,3 +542,134 @@ fn a_panic_fails_its_area_and_the_batch_ends() {
 fn job_in(out: &Path, jobs: usize) -> Job {
     Job { index: false, ..job(out, None, jobs) }
 }
+
+/// Every file under `dir`, relative, sorted (hidden ones too: a temporary file left behind would show).
+fn all_files(dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                out.push(p.strip_prefix(dir).unwrap().to_string_lossy().into_owned());
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn a_batch_tells_each_stage_and_stops_when_cancelled() {
+    use std::sync::Mutex;
+
+    use nwn_bake::control::{Cancel, Control, Event, Stage};
+
+    let f = fixture::write(&fixture::dir("batch-cancel"));
+    let g = open(&f);
+    let source = ModuleSource::open(&f.project()).unwrap();
+    let areas: Vec<String> = ["fx_main", "fx_mark", "fx_flat"].map(String::from).to_vec();
+    let out = f.base.join("out");
+    let job = Job { index: false, ..job(&out, None, 1) };
+
+    // An area drawn tells its scene, each view and its files, in that order on one thread; one current tells its scene only (the
+    // exact key needs it) or nothing (the quick key finds it).
+    let seen = Mutex::new(Vec::new());
+    let tell = |e: &Event<'_>| seen.lock().unwrap().push((e.area.to_string(), e.index, e.stage, e.seconds));
+    let control = Control { cancel: None, stage: Some(&tell) };
+    let r = batch::run_with(&g, &source, &areas[..1], &job, None, &|_| {}, &control).unwrap();
+    assert_eq!(r[0].action, Action::Rendered);
+    let want: Vec<Stage> = [Stage::Scene].into_iter().chain(ALL.map(Stage::View)).chain([Stage::Written]).collect();
+    let got = seen.lock().unwrap().clone();
+    assert_eq!(got.iter().map(|e| e.2).collect::<Vec<_>>(), want);
+    assert!(got.iter().all(|e| e.0 == "fx_main" && e.1 == 0 && e.3 >= 0.0), "{got:?}");
+    seen.lock().unwrap().clear();
+    let r = batch::run_with(&g, &source, &areas[..1], &job, None, &|_| {}, &control).unwrap();
+    assert_eq!(r[0].action, Action::Current);
+    assert!(seen.lock().unwrap().iter().all(|e| e.2 == Stage::Scene), "{:?}", seen.lock().unwrap());
+    std::fs::remove_dir_all(&out).unwrap();
+
+    // Cancelled before the run: every area cancelled and reported, nothing written; with the index, it says so.
+    let cancel = Cancel::new();
+    cancel.cancel();
+    let reported = Mutex::new(Vec::new());
+    let r = batch::run_with(
+        &g,
+        &source,
+        &areas,
+        &Job { index: true, ..job.clone() },
+        None,
+        &|r| reported.lock().unwrap().push(r.line()),
+        &Control { cancel: Some(&cancel), stage: None },
+    )
+    .unwrap();
+    assert!(r.iter().all(|r| r.action == Action::Cancelled && r.error.is_none()), "{r:?}");
+    assert_eq!(reported.lock().unwrap().len(), 3);
+    assert!(reported.lock().unwrap().iter().all(|l| l["status"] == "cancelled" && l["action"] == "cancelled"));
+    let index: Value = serde_json::from_slice(&std::fs::read(out.join("index.json")).unwrap()).unwrap();
+    assert!(index["areas"].as_array().unwrap().iter().all(|a| a["status"] == "cancelled"), "{index}");
+    for line in std::fs::read_to_string(out.join("manifest.jsonl")).unwrap().lines() {
+        let l: Value = serde_json::from_str(line).unwrap();
+        assert_eq!((l["status"].as_str(), l["error"].as_str()), (Some("failed"), Some("cancelled")));
+    }
+    assert_eq!(all_files(&out), ["index.json", "manifest.jsonl"]);
+    std::fs::remove_dir_all(&out).unwrap();
+
+    // Cancelled as the first area's scene is built, or as its second view is drawn: no area writes a picture or a manifest, and
+    // no temporary file is left. On four threads too, where other views are being drawn when the flag is set.
+    for (at, jobs) in [(Stage::Scene, 1), (Stage::View(View::Se), 1), (Stage::View(View::Se), 4)] {
+        let cancel = Cancel::new();
+        let stop = |e: &Event<'_>| {
+            if e.stage == at {
+                cancel.cancel();
+            }
+        };
+        let control = Control { cancel: Some(&cancel), stage: Some(&stop) };
+        let r = batch::run_with(&g, &source, &areas, &Job { jobs, ..job.clone() }, None, &|_| {}, &control).unwrap();
+        assert!(r.iter().all(|r| r.action == Action::Cancelled), "{at:?} on {jobs}: {r:?}");
+        assert_eq!(all_files(&out), Vec::<String>::new(), "{at:?} on {jobs}");
+    }
+
+    // A run after a cancel draws every area, to the same files as a run never cancelled.
+    let r = batch::run(&g, &source, &areas, &job, None, &|_| {}).unwrap();
+    assert!(r.iter().all(|r| r.action == Action::Rendered), "{r:?}");
+    let fresh = f.base.join("fresh");
+    let fresh_job = Job { out: OutOptions::tree(&fresh, format()), ..job.clone() };
+    batch::run(&g, &source, &areas, &fresh_job, None, &|_| {}).unwrap();
+    let files = all_files(&out);
+    assert_eq!(files, all_files(&fresh));
+    for file in files {
+        assert_eq!(std::fs::read(out.join(&file)).unwrap(), std::fs::read(fresh.join(&file)).unwrap(), "{file}");
+    }
+    let _ = std::fs::remove_dir_all(&f.base);
+}
+
+#[cfg(feature = "webp")]
+#[test]
+fn serve_bakes_areas_in_3d() {
+    let f = fixture::write(&fixture::dir("batch-serve-3d"));
+    let out = f.base.join("out");
+    let service = Service::new(Some(f.root.clone()), Some(f.user.clone()));
+    let req = |r: Value| -> nwn_bake::area3d::batch::Request { serde_json::from_value(r).unwrap() };
+    let first =
+        service.area_3d(&req(serde_json::json!({ "module": f.project(), "areas": ["fx_main", "fx_mark", "nope"], "out": out }))).unwrap();
+    let actions: Vec<&str> = first["areas"].as_array().unwrap().iter().map(|a| a["action"].as_str().unwrap()).collect();
+    assert_eq!(actions, ["baked", "baked", "failed"]);
+    assert!(first["textures_written"].as_u64().unwrap() > 0);
+    let m: Value = serde_json::from_slice(&std::fs::read(out.join("fx_main.json")).unwrap()).unwrap();
+    assert_eq!(m["format"], "nwn-bake/area-3d");
+    assert!(out.join("fx_main.glb").is_file() && out.join("fx_main.floor").is_file() && out.join("tex").is_dir());
+    let again = service.area_3d(&req(serde_json::json!({ "module": f.project(), "all": true, "out": out }))).unwrap();
+    let again = again["areas"].as_array().unwrap();
+    assert_eq!(again.len(), fixture::AREAS.len());
+    assert!(again.iter().any(|a| a["area"] == "fx_main" && a["action"] == "current"), "{again:?}");
+    // Misuse is an error: both areas and all, an unknown field, a module of several areas with none named.
+    assert!(service.area_3d(&req(serde_json::json!({ "module": f.project(), "areas": ["fx_main"], "all": true, "out": out }))).is_err());
+    assert!(service.area_3d(&req(serde_json::json!({ "module": f.project(), "out": out }))).is_err());
+    assert!(
+        serde_json::from_value::<nwn_bake::area3d::batch::Request>(serde_json::json!({ "module": "m", "out": "o", "views": [] })).is_err()
+    );
+    let _ = std::fs::remove_dir_all(&f.base);
+}

@@ -130,6 +130,19 @@ Unknown fields are an error.
   folder when `out` is given, have pictures of that exact key. It builds the scene but draws nothing. A program can use it after a
   module or hak change to find, cheaply, which areas need drawing again.
 
+**Areas in 3D:** `area_3d` bakes one or more areas as `area-3d` does (`area-3d.md`), to the same files and keys.
+
+```json
+{"area_3d": {"module": "/data/mymodule", "areas": ["village", "mine"], "out": "/data/area-3d", "cache": "/data/area-3d-cache"}}
+```
+
+`module` is anything `area-3d` takes; `areas` the resrefs (left out for a lone area file), or `"all": true` for every area of the
+module. The options are `area-3d`'s, by the same names with `_` for `-`, and with the same defaults: `tex_dir` (`<out>/tex`),
+`tex_uri` (`tex_dir` relative to `out`), `max_tex`, `quality`, `objects`, `cache`, `force`, `strict`, `haks` and `tlk`. Unknown
+fields are an error. It answers `{"areas": [...], "textures_written": n}`, each area as `area-3d`'s line on stdout (`area`,
+`action`, `error`, `key`, `manifest`...). An area that fails is in the list with `action` `failed`; the request does not fail
+for it. The areas are baked several at a time, as many as `area-3d`'s default `--jobs`.
+
 For areas, the game is opened once for each hak list and talk table (at most four kept), all of them within the one cache budget
 (`--cache-mb`), and the haks' digests are kept; the module
 is read again for each request, so a change to its files is seen at once (a nasher project is listed, well under a second for one of
@@ -139,4 +152,4 @@ is read again for each request, so a change to its files is seen at once (a nash
 
 The answers are the documented formats (the look, the manifest), and fields may be added to them; readers ignore fields they do not
 know. A request field that is not known is an error, and so is a request with none of `in`, `textures_of`, `placeables_index`,
-`placeable` (with `thumb`), `scene`, `area_iso` or `area_iso_key`.
+`placeable` (with `thumb`), `scene`, `area_iso`, `area_iso_key` or `area_3d`.
