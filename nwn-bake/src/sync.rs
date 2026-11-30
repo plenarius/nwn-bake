@@ -47,6 +47,11 @@ fn panic_message(p: &(dyn Any + Send)) -> String {
     p.downcast_ref::<&str>().map(ToString::to_string).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_else(|| "no message".into())
 }
 
+/// This process's id, for temporary file names; 1 in the browser build (WASI), which has none (`std::process::id` panics there).
+pub(crate) fn process_id() -> u32 {
+    if cfg!(target_family = "wasm") { 1 } else { std::process::id() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -302,8 +302,15 @@ pub(crate) fn game_files(game: &Game, files: &FileDigests, threads: usize) -> St
     wanted.push(root.join("data/nwn_base.key"));
     wanted.extend(game.tlk_path().map(Path::to_path_buf));
     let next = AtomicUsize::new(0);
+    // (The browser build (WASI) has no threads: the digests are read in turn, on this one.)
+    let threads = if cfg!(target_family = "wasm") { 0 } else { threads.max(1) };
+    if threads == 0 {
+        for p in &wanted {
+            files.digest(p);
+        }
+    }
     std::thread::scope(|s| {
-        for _ in 0..threads.max(1) {
+        for _ in 0..threads {
             s.spawn(|| {
                 while let Some(p) = wanted.get(next.fetch_add(1, Ordering::Relaxed)) {
                     files.digest(p);
@@ -410,7 +417,7 @@ impl Cache {
             return Ok(());
         }
         static N: AtomicUsize = AtomicUsize::new(0);
-        let tmp = self.dir.join("tmp").join(format!("{}-{}-{}", hex(key), std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let tmp = self.dir.join("tmp").join(format!("{}-{}-{}", hex(key), crate::sync::process_id(), N.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(&tmp).with_context(|| format!("making {}", tmp.display()))?;
         for (name, bytes) in files {
             let path = tmp.join(name);
@@ -871,60 +878,67 @@ pub fn run_with(
     };
     let failed =
         |resref: &str, e: anyhow::Error, seconds: Seconds| batch.result(resref, Action::Failed, None, Some(format!("{e:#}")), seconds);
-    std::thread::scope(|scope| {
-        for _ in 0..jobs {
-            scope.spawn(|| {
+    // One worker: tasks off the queue until it is empty and no other worker is busy.
+    let worker = || {
+        loop {
+            let task = {
+                let mut q = queue.locked();
                 loop {
-                    let task = {
+                    if let Some(t) = q.0.pop_front() {
+                        q.1 += 1;
+                        break Some(t);
+                    }
+                    if q.1 == 0 {
+                        break None;
+                    }
+                    q = wake.wait(q).unwrap_or_else(PoisonError::into_inner);
+                }
+            };
+            let Some(task) = task else {
+                wake.notify_all();
+                return;
+            };
+            // (However the task ends, panic included, it leaves the count; else the other threads would wait for ever.)
+            let _in_flight = InFlight { queue: &queue, wake: &wake };
+            match task {
+                Task::Area(i) => match caught(|| batch.check(&areas[i], i, control)) {
+                    Ok(Checked::Done(r)) => done(i, r),
+                    Ok(Checked::Draw(d)) => {
+                        let views = d.prepared.views().len();
+                        let shared: Arc<ToDraw> = Arc::from(d);
                         let mut q = queue.locked();
-                        loop {
-                            if let Some(t) = q.0.pop_front() {
-                                q.1 += 1;
-                                break Some(t);
-                            }
-                            if q.1 == 0 {
-                                break None;
-                            }
-                            q = wake.wait(q).unwrap_or_else(PoisonError::into_inner);
+                        for v in (0..views).rev() {
+                            q.0.push_front(Task::View(shared.clone(), v));
                         }
-                    };
-                    let Some(task) = task else {
                         wake.notify_all();
-                        return;
-                    };
-                    // (However the task ends, panic included, it leaves the count; else the other threads would wait for ever.)
-                    let _in_flight = InFlight { queue: &queue, wake: &wake };
-                    match task {
-                        Task::Area(i) => match caught(|| batch.check(&areas[i], i, control)) {
-                            Ok(Checked::Done(r)) => done(i, r),
-                            Ok(Checked::Draw(d)) => {
-                                let views = d.prepared.views().len();
-                                let shared: Arc<ToDraw> = Arc::from(d);
-                                let mut q = queue.locked();
-                                for v in (0..views).rev() {
-                                    q.0.push_front(Task::View(shared.clone(), v));
-                                }
-                                wake.notify_all();
-                            }
-                            Err(e) => done(i, failed(&areas[i], e, Seconds::default())),
-                        },
-                        Task::View(d, v) => {
-                            if let Err(e) = caught(|| batch.draw_view(&d, v, control)).and_then(|r| r)
-                                && !is_cancelled(&e)
-                            {
-                                d.errors.locked().push(format!("view {}: {e:#}", batch.job.iso.views[v].name()));
-                            }
-                            // (The last view of an area to be drawn writes it.)
-                            if d.left.fetch_sub(1, Ordering::AcqRel) == 1 {
-                                let r = caught(|| batch.finish(&d, control)).unwrap_or_else(|e| failed(&d.resref, e, d.seconds));
-                                done(d.index, r);
-                            }
-                        }
+                    }
+                    Err(e) => done(i, failed(&areas[i], e, Seconds::default())),
+                },
+                Task::View(d, v) => {
+                    if let Err(e) = caught(|| batch.draw_view(&d, v, control)).and_then(|r| r)
+                        && !is_cancelled(&e)
+                    {
+                        d.errors.locked().push(format!("view {}: {e:#}", batch.job.iso.views[v].name()));
+                    }
+                    // (The last view of an area to be drawn writes it.)
+                    if d.left.fetch_sub(1, Ordering::AcqRel) == 1 {
+                        let r = caught(|| batch.finish(&d, control)).unwrap_or_else(|e| failed(&d.resref, e, d.seconds));
+                        done(d.index, r);
                     }
                 }
-            });
+            }
         }
-    });
+    };
+    // (The browser build (WASI) has no threads: this one works through the queue alone.)
+    if cfg!(target_family = "wasm") {
+        worker();
+    } else {
+        std::thread::scope(|scope| {
+            for _ in 0..jobs {
+                scope.spawn(worker);
+            }
+        });
+    }
     if let Some(f) = files {
         f.save()?;
     }

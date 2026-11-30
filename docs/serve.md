@@ -149,6 +149,27 @@ For areas, the game is opened once for each hak list and talk table (at most fou
 is read again for each request, so a change to its files is seen at once (a nasher project is listed, well under a second for one of
 1,300 areas, and only the area's two files are read).
 
+## One request a run: `wasi-request`
+
+```text
+nwn-bake wasi-request [REQUEST] [ANSWER] [--root <game install>] [--user <user folder>] [--tlk <name or path>] [--module <module>]
+```
+
+The browser build's entry point (`docs/DESIGN-app.md`, decision 6), not listed in `--help`: the page runs nwn-bake once a job. It
+reads one request, as `serve` takes them, whole from the file REQUEST (else stdin), and writes its answer, one line, to the file
+ANSWER (else stdout; a file keeps it apart from anything else the program prints). The options are `serve`'s. Only what the
+request needs is opened: an area request opens no character game and looks for no GPU. A request that fails is answered
+`{"error": "..."}` too, and the exit code is then 1.
+
+Built for WASI (`scripts/build-wasm.sh`: `wasm32-wasip1`, without the `creature` feature), the requests that need no GPU work:
+`area_iso`, `area_iso_key`, `area_3d`, `textures_of` and `placeables_index`; the others answer that this build draws no
+characters, items, placeables or scenes. Under WASI the game is only where `--root` (and the user folder only where `--user`)
+says, in a folder the host has opened for it: no install is looked for. There are no threads (views and areas are done in turn),
+no memory maps and no process id. The pictures, `.glb` files, floors, textures, manifests and keys are byte for byte the native
+build's, but for one thing: the quick key holds the game files' times, and browser_wasi_shim 0.4.2 gives every file the time 0, so
+a quick key made in the browser differs (the exact key does not).
+`tests/wasi-browser/` is a test page that runs it in a Worker, and `run.mjs` there the proof in headless Chromium.
+
 ## Versions
 
 The answers are the documented formats (the look, the manifest), and fields may be added to them; readers ignore fields they do not

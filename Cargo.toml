@@ -80,3 +80,11 @@ mg-tlk = { git = "https://github.com/jadzziaa/moonglow-toolset", rev = "ac17ade3
 # builds too.
 [profile.dev.package.nwn-bake]
 opt-level = 3
+
+# The browser build (scripts/build-wasm.sh): one file, as small as it can be.
+[profile.wasm]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"

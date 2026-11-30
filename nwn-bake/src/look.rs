@@ -374,7 +374,7 @@ pub fn ensure(
         fs::create_dir_all(dir.join(sub))?;
     }
     let write = |path: std::path::PathBuf, bytes: &[u8]| -> Result<()> {
-        let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+        let tmp = path.with_extension(format!("tmp{}", crate::sync::process_id()));
         fs::write(&tmp, bytes)?;
         fs::rename(&tmp, &path)?;
         Ok(())

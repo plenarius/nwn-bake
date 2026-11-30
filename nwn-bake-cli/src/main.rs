@@ -19,9 +19,10 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use nwn_bake::game::{CacheBudget, CacheLimits, Game, GameOptions, Haks, Tlk};
+#[cfg(feature = "creature")]
 use nwn_bake::look;
 
 /// `eprintln!` that drops the line when stderr cannot be written ([`warn`]).
@@ -171,6 +172,7 @@ struct ItemArgs {
     strict_items: bool,
 }
 
+#[cfg(feature = "creature")]
 impl ItemArgs {
     fn open(&self) -> Result<nwn_bake::items::Items> {
         item_lookup(self.items.as_deref(), self.strict_items)
@@ -178,6 +180,7 @@ impl ItemArgs {
 }
 
 /// The item lookup: `dir`'s blueprints, then the game's; `strict`, an item not found is an error.
+#[cfg(feature = "creature")]
 fn item_lookup(dir: Option<&Path>, strict: bool) -> Result<nwn_bake::items::Items> {
     let items = match dir {
         Some(d) => nwn_bake::items::Items::folder(d)?,
@@ -187,6 +190,7 @@ fn item_lookup(dir: Option<&Path>, strict: bool) -> Result<nwn_bake::items::Item
 }
 
 /// A warning a line for each equipped item that was not found.
+#[cfg(feature = "creature")]
 fn warn_missing_items(missing: &[nwn_bake::items::MissingItem]) {
     for m in missing {
         note!("warning: equipped item not found, drawn without it: {m}");
@@ -307,6 +311,7 @@ fn jobs(given: Option<usize>) -> Result<usize> {
 #[derive(Subcommand)]
 enum Cmd {
     /// A character as one scene: scene.json and tex/*.png in OUT_DIR
+    #[cfg(feature = "creature")]
     Creature {
         /// The character (.bic) or creature blueprint (.utc, or nwn_gff's .utc.json)
         #[arg(value_name = "FILE")]
@@ -320,6 +325,7 @@ enum Cmd {
         game: CharGame,
     },
     /// A character as a list of parts (JSON on stdout)
+    #[cfg(feature = "creature")]
     Describe {
         /// The character (.bic) or creature blueprint (.utc, or nwn_gff's .utc.json)
         #[arg(value_name = "FILE")]
@@ -332,6 +338,7 @@ enum Cmd {
         game: CharGame,
     },
     /// `describe`, and writes the parts, textures and palettes PARTS_DIR does not have yet
+    #[cfg(feature = "creature")]
     Look {
         /// The character (.bic) or creature blueprint (.utc, or nwn_gff's .utc.json)
         #[arg(value_name = "FILE")]
@@ -345,6 +352,7 @@ enum Cmd {
         game: CharGame,
     },
     /// One part's meshes, from a spec file: {"anim", "t", "base", "part" (or null)}, each part as describe prints it
+    #[cfg(feature = "creature")]
     Part {
         spec: PathBuf,
         out: PathBuf,
@@ -352,6 +360,7 @@ enum Cmd {
         game: CharGame,
     },
     /// A picture of a creature
+    #[cfg(feature = "creature")]
     Thumb {
         /// The creature blueprint (.utc, or nwn_gff's .utc.json) or character (.bic)
         #[arg(value_name = "FILE")]
@@ -372,6 +381,7 @@ enum Cmd {
         game: CharGame,
     },
     /// A picture of an item on its own
+    #[cfg(feature = "creature")]
     ItemThumb {
         /// The item blueprint (.uti, or nwn_gff's .uti.json)
         #[arg(value_name = "FILE")]
@@ -390,6 +400,7 @@ enum Cmd {
         game: CharGame,
     },
     /// A picture of a placeables.2da row, textures replaced
+    #[cfg(feature = "creature")]
     PlaceableThumb {
         /// The placeables.2da row
         row: u32,
@@ -410,6 +421,7 @@ enum Cmd {
         game: CharGame,
     },
     /// A placeables.2da row as one scene, textures replaced: scene.json and tex/ in OUT_DIR, as `creature` writes a character's
+    #[cfg(feature = "creature")]
     Placeable {
         /// The placeables.2da row
         row: u32,
@@ -441,6 +453,7 @@ enum Cmd {
         game: CharGame,
     },
     /// Whether a texture is a PLT or a plain image, and which image (JSON on stdout)
+    #[cfg(feature = "creature")]
     Kind {
         texture: String,
         /// 1 when the texture is drawn coloured (a PLT is wanted), else 0
@@ -450,6 +463,7 @@ enum Cmd {
         game: CharGame,
     },
     /// A PLT texture as PNG
+    #[cfg(feature = "creature")]
     Plt {
         texture: String,
         out: PathBuf,
@@ -457,6 +471,7 @@ enum Cmd {
         game: CharGame,
     },
     /// A plain texture as PNG
+    #[cfg(feature = "creature")]
     Plain {
         texture: String,
         out: PathBuf,
@@ -464,6 +479,7 @@ enum Cmd {
         game: CharGame,
     },
     /// The PLT palettes as PNG, one file each in OUT_DIR
+    #[cfg(feature = "creature")]
     Palettes {
         out_dir: PathBuf,
         #[command(flatten)]
@@ -478,6 +494,7 @@ enum Cmd {
     },
     /// Several placeables, models, creatures and items in one picture, at a free camera, from a spec file (docs/scene.md); prints
     /// the camera, each object's bounds and what it left out, and the points' pixel positions (JSON)
+    #[cfg(feature = "creature")]
     Scene {
         /// The spec (JSON, docs/scene.schema.json), or - for stdin
         spec: PathBuf,
@@ -493,6 +510,17 @@ enum Cmd {
     },
     /// A baker that stays: one JSON request a line on stdin, one answer a line on stdout (docs/serve.md)
     Serve {
+        #[command(flatten)]
+        game: CharGame,
+    },
+    /// The browser build's entry point: one request (as `serve` takes them) from REQUEST or stdin, its answer to ANSWER or
+    /// stdout. Hidden: it is the page's, not a user's.
+    #[command(hide = true)]
+    WasiRequest {
+        /// The request (JSON) [default: stdin]
+        request: Option<PathBuf>,
+        /// The file to write the answer to [default: stdout]
+        answer: Option<PathBuf>,
         #[command(flatten)]
         game: CharGame,
     },
@@ -535,6 +563,7 @@ struct CompareArgs {
     game: GameArgs,
 }
 
+#[cfg(feature = "creature")]
 fn parse_tex(v: &str) -> Result<(String, String), String> {
     let (old, new) = v.split_once('=').ok_or("OLD=NEW")?;
     Ok((old.to_string(), new.to_string()))
@@ -758,6 +787,7 @@ fn read(path: &Path) -> Result<Vec<u8>> {
 }
 
 /// A character or blueprint (.bic, .utc, .uti) as GFF bytes: binary as it is, nwn_gff's JSON (a name ending in `.json`) converted.
+#[cfg(feature = "creature")]
 fn read_blueprint(path: &Path) -> Result<Vec<u8>> {
     if !path.to_string_lossy().to_ascii_lowercase().ends_with(".json") {
         return read(path);
@@ -767,19 +797,25 @@ fn read_blueprint(path: &Path) -> Result<Vec<u8>> {
 }
 
 /// Checks a scene's output names against its spec: a turntable is written as an animated WebP, one picture as a PNG.
+#[cfg(feature = "creature")]
 fn scene_out(spec: &nwn_bake::scene::Spec, out: &Path, frames_dir: Option<&Path>) -> Result<()> {
     let ext = out.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     match &spec.turntable {
-        Some(_) => ensure!(ext == "webp", "{}: a turntable is written as an animated WebP (.webp)", out.display()),
+        Some(_) => anyhow::ensure!(ext == "webp", "{}: a turntable is written as an animated WebP (.webp)", out.display()),
         None => {
-            ensure!(ext != "webp", "{}: one picture is written as a PNG; give the spec a turntable for an animation", out.display());
-            ensure!(frames_dir.is_none(), "frames_dir is for a turntable");
+            anyhow::ensure!(
+                ext != "webp",
+                "{}: one picture is written as a PNG; give the spec a turntable for an animation",
+                out.display()
+            );
+            anyhow::ensure!(frames_dir.is_none(), "frames_dir is for a turntable");
         }
     }
     Ok(())
 }
 
 /// A scene's spec from a file, or from stdin for `-`.
+#[cfg(feature = "creature")]
 fn read_scene(path: &Path) -> Result<nwn_bake::scene::Spec> {
     let bytes = if path.as_os_str() == "-" {
         let mut b = Vec::new();
@@ -817,6 +853,7 @@ fn open_game_in(g: &CharGame, budget: &CacheBudget) -> Result<Game> {
     Ok(game)
 }
 
+#[cfg(feature = "creature")]
 fn gpu() -> Result<nwn_bake::creature::Gpu> {
     nwn_bake::creature::gpu().context("no GPU and no software adapter (Mesa lavapipe) either")
 }
@@ -836,9 +873,11 @@ fn run(command: Cmd) -> Result<i32> {
         Cmd::AreaScene(a) => return area_scene(&a).map(|()| 0),
         Cmd::Compare(a) => return compare(&a).map(|failed| if failed > 0 { EXIT_AREA_FAILED } else { 0 }),
         Cmd::Serve { game } => return serve(&game).map(|()| 0),
+        Cmd::WasiRequest { request, answer, game } => return wasi_request(&game, request.as_deref(), answer.as_deref()),
         _ => {}
     }
     match command {
+        #[cfg(feature = "creature")]
         Cmd::Creature { input, out_dir, pose, items, game } => {
             let items = items.open()?;
             let game = open_game(&game)?;
@@ -849,6 +888,7 @@ fn run(command: Cmd) -> Result<i32> {
             }
             note!("{} meshes, {} emitters, {} textures", baked.meshes, baked.emitters, baked.textures);
         }
+        #[cfg(feature = "creature")]
         Cmd::Thumb { input, out, size, yaw, pose, items, game } => {
             let items = items.open()?;
             let game = open_game(&game)?;
@@ -859,6 +899,7 @@ fn run(command: Cmd) -> Result<i32> {
                 note!("missing models: {:?}", drawn.missing_models);
             }
         }
+        #[cfg(feature = "creature")]
         Cmd::ItemThumb { input, out, width, height, yaw, game } => {
             let game = open_game(&game)?;
             let missing =
@@ -867,6 +908,7 @@ fn run(command: Cmd) -> Result<i32> {
                 note!("missing models: {missing:?}");
             }
         }
+        #[cfg(feature = "creature")]
         Cmd::PlaceableThumb { row, out, width, height, yaw, tex, game } => {
             let game = open_game(&game)?;
             let (missing, particles) =
@@ -878,6 +920,7 @@ fn run(command: Cmd) -> Result<i32> {
                 note!("missing models: {missing:?}");
             }
         }
+        #[cfg(feature = "creature")]
         Cmd::Placeable { row, out_dir, anim, t, tex, game } => {
             let game = open_game(&game)?;
             let baked = nwn_bake::creature::bake_placeable(&game, &gpu()?, row, &tex, &out_dir, anim.as_deref(), t)?;
@@ -886,6 +929,7 @@ fn run(command: Cmd) -> Result<i32> {
             }
             note!("{} meshes, {} emitters, {} textures", baked.meshes, baked.emitters, baked.textures);
         }
+        #[cfg(feature = "creature")]
         Cmd::Scene { spec, out, frames_dir, items, game } => {
             let spec = read_scene(&spec)?;
             // (Misuse in the spec is found before the game is opened, which takes seconds.)
@@ -913,6 +957,7 @@ fn run(command: Cmd) -> Result<i32> {
             let model = nwn_bake::placeable_model(&game, row)?;
             println!("{}", serde_json::json!({ "model": model, "textures": nwn_bake::model_textures(&game, &model)? }));
         }
+        #[cfg(feature = "creature")]
         Cmd::Describe { input, pose, items, game } => {
             let items = items.open()?;
             let game = open_game(&game)?;
@@ -920,6 +965,7 @@ fn run(command: Cmd) -> Result<i32> {
             warn_missing_items(&look.missing_items);
             println!("{}", serde_json::to_string(&look)?);
         }
+        #[cfg(feature = "creature")]
         Cmd::Look { input, parts_dir, pose, items, game } => {
             let items = items.open()?;
             let game = open_game(&game)?;
@@ -927,6 +973,7 @@ fn run(command: Cmd) -> Result<i32> {
             warn_missing_items(&look.missing_items);
             println!("{}", serde_json::to_string(&look)?);
         }
+        #[cfg(feature = "creature")]
         Cmd::Part { spec, out, game } => {
             #[derive(serde::Deserialize)]
             struct Spec {
@@ -942,6 +989,7 @@ fn run(command: Cmd) -> Result<i32> {
             let chunk = look::bake_part(&game, &gpu()?, &spec.base, &spec.anim, spec.t, spec.part.as_ref())?;
             write(&out, chunk.bytes)?;
         }
+        #[cfg(feature = "creature")]
         Cmd::Kind { texture, colored, game } => {
             let game = open_game(&game)?;
             match look::texture_kind(&game, &texture, colored == "1") {
@@ -965,8 +1013,11 @@ fn run(command: Cmd) -> Result<i32> {
             });
             write(&out, serde_json::to_vec(&list)?)?;
         }
+        #[cfg(feature = "creature")]
         Cmd::Plt { texture, out, game } => write(&out, look::plt_png(&*open_game(&game)?, &texture)?)?,
+        #[cfg(feature = "creature")]
         Cmd::Plain { texture, out, game } => write(&out, look::plain_png(&*open_game(&game)?, &texture)?)?,
+        #[cfg(feature = "creature")]
         Cmd::Palettes { out_dir, game } => {
             let game = open_game(&game)?;
             std::fs::create_dir_all(&out_dir).with_context(|| format!("making {}", out_dir.display()))?;
@@ -974,81 +1025,253 @@ fn run(command: Cmd) -> Result<i32> {
                 write(&out_dir.join(format!("{name}.png")), bytes)?;
             }
         }
-        Cmd::AreaIso(_) | Cmd::Area3d(_) | Cmd::AreaScene(_) | Cmd::Compare(_) | Cmd::Serve { .. } => unreachable!("handled above"),
+        Cmd::AreaIso(_) | Cmd::Area3d(_) | Cmd::AreaScene(_) | Cmd::Compare(_) | Cmd::Serve { .. } | Cmd::WasiRequest { .. } => {
+            unreachable!("handled above")
+        }
     }
     Ok(0)
 }
 
-/// `serve`: see `docs/serve.md`.
+/// A request to `serve` or `wasi-request` (`docs/serve.md`).
+#[derive(serde::Deserialize)]
+#[cfg_attr(not(feature = "creature"), expect(dead_code, reason = "the fields of the requests that need the GPU, refused in this build"))]
+#[serde(deny_unknown_fields)]
+struct Req {
+    #[serde(rename = "in", default)]
+    input: String,
+    #[serde(default)]
+    dir: String,
+    anim: Option<String>,
+    t: Option<f32>,
+    /// With these, the request is a picture, not a look: `in` is the creature (.utc), `thumb` the PNG to write, `size` its side in pixels.
+    /// With `item` too, `in` is an item (.uti) and the picture is of that item on its own.
+    thumb: Option<String>,
+    #[serde(default)]
+    item: bool,
+    size: Option<u32>,
+    /// An item's picture may be lower than it is wide (`size` is the width).
+    height: Option<u32>,
+    yaw: Option<f32>,
+    /// With `thumb`: a picture of placeables.2da row `placeable` (no `in`), with `textures` ([old, new] pairs) replaced.
+    placeable: Option<u32>,
+    #[serde(default)]
+    textures: Vec<(String, String)>,
+    /// On its own: the textures of placeables.2da row `textures_of`'s model, `{"model": .., "textures": [..]}`.
+    textures_of: Option<usize>,
+    /// On its own: every placeables.2da row with a model, described, written to this file as JSON (`{"ok": true, "rows": n}`).
+    placeables_index: Option<String>,
+    /// An area's pictures (`nwn_bake::iso::batch::AreaRequest`): answers its manifest, with `action` and `manifest_path`.
+    area_iso: Option<nwn_bake::iso::batch::AreaRequest>,
+    /// An area's keys, and whether the cache and the output folder have its pictures.
+    area_iso_key: Option<nwn_bake::iso::batch::AreaRequest>,
+    /// Areas in 3D (`nwn_bake::area3d::batch::Request`): answers each area's result, as `area-3d`'s lines.
+    area_3d: Option<nwn_bake::area3d::batch::Request>,
+    /// A look or a creature's picture: a folder of item blueprints looked in first for the items a .utc names (`--items`).
+    items: Option<String>,
+    /// With it, an equipped item not found fails the request (`--strict-items`).
+    #[serde(default)]
+    strict_items: bool,
+    /// Several objects in one picture (`nwn_bake::scene::Spec`, `docs/scene.md`), written to `out`.
+    #[cfg(feature = "creature")]
+    scene: Option<nwn_bake::scene::Spec>,
+    /// With `scene`: the PNG to write, or with a turntable the animated WebP.
+    out: Option<String>,
+    /// With a turntable: a folder for each frame as a PNG too.
+    frames_dir: Option<String>,
+}
+
+/// What `serve` and `wasi-request` answer requests with: the character game and the GPU, each opened when a request first needs it
+/// (an error kept as its text), and the area requests' own games.
+struct Baker {
+    g: CharGame,
+    budget: CacheBudget,
+    game: Option<std::result::Result<Game, String>>,
+    #[cfg(feature = "creature")]
+    gpu: Option<std::result::Result<nwn_bake::creature::Gpu, String>>,
+    areas: nwn_bake::iso::batch::Service,
+}
+
+impl Baker {
+    fn new(g: &CharGame) -> Result<Baker> {
+        let user = g.game.user()?;
+        // (One budget for the character game and every game the area requests open: the limits hold for the whole process.)
+        let budget = g.game.budget()?;
+        let mut areas = nwn_bake::iso::batch::Service::new(g.game.root.clone(), user);
+        areas.cache = budget.clone();
+        Ok(Baker {
+            g: g.clone(),
+            budget,
+            game: None,
+            #[cfg(feature = "creature")]
+            gpu: None,
+            areas,
+        })
+    }
+
+    /// Opens the character game now. The area requests open the game themselves, with each module's haks, and need no user
+    /// folder: without one (and no `--module`), a game that does not open is kept as the error the requests that need it answer.
+    fn open_game(&mut self) -> Result<()> {
+        if self.game.is_none() {
+            self.game = Some(match open_game_in(&self.g, &self.budget) {
+                Ok(game) => Ok(game),
+                Err(e) if self.g.game.user()?.is_none() && self.g.module.is_none() => {
+                    note!("only area requests will work: {e:#}");
+                    Err(format!("{e:#}"))
+                }
+                Err(e) => return Err(e),
+            });
+        }
+        Ok(())
+    }
+
+    /// Looks for the GPU now (none, and no software adapter, is kept as the error the requests that need it answer).
+    #[cfg(feature = "creature")]
+    fn open_gpu(&mut self) {
+        if self.gpu.is_none() {
+            self.gpu = Some(gpu().map_err(|e| format!("{e:#}")));
+        }
+    }
+
+    /// The answer to one request, a JSON object (`docs/serve.md`).
+    fn answer(&mut self, line: &str) -> Result<String> {
+        let r: Req = serde_json::from_str(line)?;
+        if let Some(a) = &r.area_iso {
+            return Ok(self.areas.area_iso(a)?.to_string());
+        }
+        if let Some(a) = &r.area_iso_key {
+            return Ok(self.areas.area_iso_key(a)?.to_string());
+        }
+        if let Some(a) = &r.area_3d {
+            return Ok(self.areas.area_3d(a)?.to_string());
+        }
+        #[cfg(feature = "creature")]
+        let scene = r.scene.is_some();
+        #[cfg(not(feature = "creature"))]
+        let scene = false;
+        if r.input.is_empty()
+            && r.textures_of.is_none()
+            && r.placeables_index.is_none()
+            && (r.placeable.is_none() || r.thumb.is_none())
+            && !scene
+        {
+            bail!("unknown request: give `in`, `textures_of`, `placeables_index`, `scene`, `area_iso`, `area_iso_key` or `area_3d`");
+        }
+        #[cfg(feature = "creature")]
+        if let Some(spec) = &r.scene {
+            spec.check()?;
+            let out_png = r.out.as_deref().context("a scene request needs `out`, the PNG (or a turntable's WebP) to write")?;
+            scene_out(spec, Path::new(out_png), r.frames_dir.as_deref().map(Path::new))?;
+        }
+        self.open_game()?;
+        let game = self.game.as_ref().and_then(|g| g.as_ref().ok());
+        let game =
+            || game.ok_or_else(|| anyhow::anyhow!("{}", self.game.as_ref().and_then(|g| g.as_ref().err()).map_or("", String::as_str)));
+        if let Some(out_json) = &r.placeables_index {
+            let index = nwn_bake::placeables_index(game()?)?;
+            write(Path::new(out_json), serde_json::to_vec(&index)?)?;
+            return Ok(serde_json::json!({ "ok": true, "rows": index.len() }).to_string());
+        }
+        if let Some(row) = r.textures_of {
+            let model = nwn_bake::placeable_model(game()?, row)?;
+            return Ok(serde_json::json!({ "model": model, "textures": nwn_bake::model_textures(game()?, &model)? }).to_string());
+        }
+        #[cfg(feature = "creature")]
+        return self.answer_gpu(&r);
+        #[cfg(not(feature = "creature"))]
+        bail!("this build of nwn-bake draws no characters, items, placeables or scenes (it has no wgpu)")
+    }
+
+    /// The requests that need the GPU: looks, pictures and scenes.
+    #[cfg(feature = "creature")]
+    fn answer_gpu(&mut self, r: &Req) -> Result<String> {
+        self.open_gpu();
+        let game = match self.game.as_ref() {
+            Some(Ok(g)) => g,
+            Some(Err(e)) => bail!("{e}"),
+            None => unreachable!("opened by answer"),
+        };
+        let gpu = match self.gpu.as_ref() {
+            Some(Ok(g)) => g,
+            Some(Err(e)) => bail!("{e}"),
+            None => unreachable!("opened above"),
+        };
+        if let Some(spec) = &r.scene {
+            let out_png = r.out.as_deref().context("a scene request needs `out`, the PNG (or a turntable's WebP) to write")?;
+            let items = item_lookup(r.items.as_deref().map(Path::new), r.strict_items)?;
+            let drawn = nwn_bake::scene::render(game, gpu, spec, &items, Path::new(out_png), r.frames_dir.as_deref().map(Path::new))?;
+            // (Spliced, not through a `Value`: that would print each f32 with an f64's digits, 1.0040481090545654.)
+            let answer = serde_json::to_string(&drawn)?;
+            return Ok(format!("{{\"ok\":true,{}", answer.strip_prefix('{').unwrap_or(&answer)));
+        }
+        if let (Some(out_png), Some(row)) = (&r.thumb, r.placeable) {
+            let size = r.size.unwrap_or(256);
+            let (missing, particles) = nwn_bake::creature::placeable_thumbnail(
+                game,
+                gpu,
+                row,
+                &r.textures,
+                Path::new(out_png),
+                size,
+                r.height.unwrap_or(size),
+                r.yaw.unwrap_or(0.0),
+            )?;
+            return Ok(serde_json::json!({ "ok": true, "missing": missing, "particles": particles }).to_string());
+        }
+        if let Some(out_png) = &r.thumb {
+            if r.item {
+                let missing = nwn_bake::creature::item_thumbnail(
+                    game,
+                    gpu,
+                    &read_blueprint(Path::new(&r.input))?,
+                    Path::new(out_png),
+                    r.size.unwrap_or(256),
+                    r.height.unwrap_or(r.size.unwrap_or(256)),
+                    r.yaw.unwrap_or(0.0),
+                )?;
+                return Ok(serde_json::json!({ "ok": true, "missing": missing }).to_string());
+            }
+            let drawn = nwn_bake::creature::thumbnail(
+                game,
+                gpu,
+                &read_blueprint(Path::new(&r.input))?,
+                &item_lookup(r.items.as_deref().map(Path::new), r.strict_items)?,
+                Path::new(out_png),
+                r.size.unwrap_or(256),
+                r.anim.as_deref().unwrap_or("pause1"),
+                r.t.unwrap_or(0.0),
+                r.yaw.unwrap_or(60.0),
+            )?;
+            return Ok(serde_json::json!({ "ok": true, "missing": drawn.missing_models, "missing_items": drawn.missing_items }).to_string());
+        }
+        let look = look::ensure(
+            game,
+            gpu,
+            &read_blueprint(Path::new(&r.input))?,
+            &item_lookup(r.items.as_deref().map(Path::new), r.strict_items)?,
+            Path::new(&r.dir),
+            r.anim.as_deref().unwrap_or("pause1"),
+            r.t.unwrap_or(0.0),
+        )?;
+        Ok(serde_json::to_string(&look)?)
+    }
+
+    /// [`Baker::answer`], an error answered as `{"error": ...}`; and whether it was one.
+    fn answer_line(&mut self, line: &str) -> (String, bool) {
+        match self.answer(line) {
+            Ok(a) => (a, false),
+            Err(e) => (serde_json::json!({ "error": format!("{e:#}") }).to_string(), true),
+        }
+    }
+}
+
+/// `serve`: see `docs/serve.md`. The game and the device are opened once, at the start; one request a line on stdin, one answer a
+/// line on stdout. Ends when stdin does.
 fn serve(g: &CharGame) -> Result<()> {
     use std::io::{BufRead, Write};
-    // A baker that stays: the game and the device are opened once. One request per line on stdin, `{"in": <bic>, "dir": <parts folder>,
-    // "anim": "pause1", "t": 0}`; one answer per line on stdout, the `look` result or `{"error": ...}`. Ends when stdin does.
-    // Also pictures (`thumb`: a creature, an item with `item`, a placeables.2da row with `placeable` and `textures`) and a placeable's
-    // textures (`{"textures_of": row}`), and areas: `{"area_iso": {..}}`, `{"area_iso_key": {..}}` (`nwn_bake::iso::batch::AreaRequest`,
-    // `docs/area-iso.md`, `docs/serve.md`), and scenes (`{"scene": {..}, "out": ..}`, `docs/scene.md`). Areas, `textures_of` and
-    // `placeables_index` need no GPU.
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Req {
-        #[serde(rename = "in", default)]
-        input: String,
-        #[serde(default)]
-        dir: String,
-        anim: Option<String>,
-        t: Option<f32>,
-        /// With these, the request is a picture, not a look: `in` is the creature (.utc), `thumb` the PNG to write, `size` its side in pixels.
-        /// With `item` too, `in` is an item (.uti) and the picture is of that item on its own.
-        thumb: Option<String>,
-        #[serde(default)]
-        item: bool,
-        size: Option<u32>,
-        /// An item's picture may be lower than it is wide (`size` is the width).
-        height: Option<u32>,
-        yaw: Option<f32>,
-        /// With `thumb`: a picture of placeables.2da row `placeable` (no `in`), with `textures` ([old, new] pairs) replaced.
-        placeable: Option<u32>,
-        #[serde(default)]
-        textures: Vec<(String, String)>,
-        /// On its own: the textures of placeables.2da row `textures_of`'s model, `{"model": .., "textures": [..]}`.
-        textures_of: Option<usize>,
-        /// On its own: every placeables.2da row with a model, described, written to this file as JSON (`{"ok": true, "rows": n}`).
-        placeables_index: Option<String>,
-        /// An area's pictures (`nwn_bake::iso::batch::AreaRequest`): answers its manifest, with `action` and `manifest_path`.
-        area_iso: Option<nwn_bake::iso::batch::AreaRequest>,
-        /// An area's keys, and whether the cache and the output folder have its pictures.
-        area_iso_key: Option<nwn_bake::iso::batch::AreaRequest>,
-        /// Areas in 3D (`nwn_bake::area3d::batch::Request`): answers each area's result, as `area-3d`'s lines.
-        area_3d: Option<nwn_bake::area3d::batch::Request>,
-        /// A look or a creature's picture: a folder of item blueprints looked in first for the items a .utc names (`--items`).
-        items: Option<String>,
-        /// With it, an equipped item not found fails the request (`--strict-items`).
-        #[serde(default)]
-        strict_items: bool,
-        /// Several objects in one picture (`nwn_bake::scene::Spec`, `docs/scene.md`), written to `out`.
-        scene: Option<nwn_bake::scene::Spec>,
-        /// With `scene`: the PNG to write, or with a turntable the animated WebP.
-        out: Option<String>,
-        /// With a turntable: a folder for each frame as a PNG too.
-        frames_dir: Option<String>,
-    }
-    let user = g.game.user()?;
-    // (One budget for the character game and every game the area requests open: the limits hold for the whole process.)
-    let budget = g.game.budget()?;
-    // (The area requests open the game themselves, with each module's haks, and need no user folder. Without one, `serve` still
-    // starts, and the requests that need the character game answer why it could not be opened; with one, that is an error now.)
-    let game = match open_game_in(g, &budget) {
-        Ok(game) => Ok(game),
-        Err(e) if user.is_none() && g.module.is_none() => {
-            note!("serve: only area requests will work: {e:#}");
-            Err(format!("{e:#}"))
-        }
-        Err(e) => return Err(e),
-    };
-    // (Areas, placeables_index and textures_of need no GPU: without one, only the requests that do answer with the error.)
-    let gpu = gpu();
-    let mut areas = nwn_bake::iso::batch::Service::new(g.game.root.clone(), user);
-    areas.cache = budget;
+    let mut baker = Baker::new(g)?;
+    baker.open_game()?;
+    #[cfg(feature = "creature")]
+    baker.open_gpu();
     let stdin = std::io::stdin();
     let mut out = std::io::stdout();
     writeln!(out, "{}", serde_json::json!({ "ready": true }))?;
@@ -1058,110 +1281,36 @@ fn serve(g: &CharGame) -> Result<()> {
         if line.trim().is_empty() {
             continue;
         }
-        let answer = (|| -> Result<String> {
-            let r: Req = serde_json::from_str(&line)?;
-            if let Some(a) = &r.area_iso {
-                return Ok(areas.area_iso(a)?.to_string());
-            }
-            if let Some(a) = &r.area_iso_key {
-                return Ok(areas.area_iso_key(a)?.to_string());
-            }
-            if let Some(a) = &r.area_3d {
-                return Ok(areas.area_3d(a)?.to_string());
-            }
-            if r.input.is_empty()
-                && r.textures_of.is_none()
-                && r.placeables_index.is_none()
-                && (r.placeable.is_none() || r.thumb.is_none())
-                && r.scene.is_none()
-            {
-                bail!("unknown request: give `in`, `textures_of`, `placeables_index`, `scene`, `area_iso`, `area_iso_key` or `area_3d`");
-            }
-            if let Some(spec) = &r.scene {
-                spec.check()?;
-                let out_png = r.out.as_deref().context("a scene request needs `out`, the PNG (or a turntable's WebP) to write")?;
-                let frames_dir = r.frames_dir.as_deref().map(Path::new);
-                scene_out(spec, Path::new(out_png), frames_dir)?;
-                let game = game.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
-                let gpu = gpu.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
-                let items = item_lookup(r.items.as_deref().map(Path::new), r.strict_items)?;
-                let drawn = nwn_bake::scene::render(game, gpu, spec, &items, Path::new(out_png), frames_dir)?;
-                // (Spliced, not through a `Value`: that would print each f32 with an f64's digits, 1.0040481090545654.)
-                let answer = serde_json::to_string(&drawn)?;
-                return Ok(format!("{{\"ok\":true,{}", answer.strip_prefix('{').unwrap_or(&answer)));
-            }
-            let game = game.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
-            if let Some(out_json) = &r.placeables_index {
-                let index = nwn_bake::placeables_index(game)?;
-                write(Path::new(out_json), serde_json::to_vec(&index)?)?;
-                return Ok(serde_json::json!({ "ok": true, "rows": index.len() }).to_string());
-            }
-            if let Some(row) = r.textures_of {
-                let model = nwn_bake::placeable_model(game, row)?;
-                return Ok(serde_json::json!({ "model": model, "textures": nwn_bake::model_textures(game, &model)? }).to_string());
-            }
-            // (Only the pictures and looks below need it: the requests above work on a machine with no GPU.)
-            let gpu = gpu.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
-            if let (Some(out_png), Some(row)) = (&r.thumb, r.placeable) {
-                let size = r.size.unwrap_or(256);
-                let (missing, particles) = nwn_bake::creature::placeable_thumbnail(
-                    game,
-                    gpu,
-                    row,
-                    &r.textures,
-                    Path::new(out_png),
-                    size,
-                    r.height.unwrap_or(size),
-                    r.yaw.unwrap_or(0.0),
-                )?;
-                return Ok(serde_json::json!({ "ok": true, "missing": missing, "particles": particles }).to_string());
-            }
-            if let Some(out_png) = &r.thumb {
-                if r.item {
-                    let missing = nwn_bake::creature::item_thumbnail(
-                        game,
-                        gpu,
-                        &read_blueprint(Path::new(&r.input))?,
-                        Path::new(out_png),
-                        r.size.unwrap_or(256),
-                        r.height.unwrap_or(r.size.unwrap_or(256)),
-                        r.yaw.unwrap_or(0.0),
-                    )?;
-                    return Ok(serde_json::json!({ "ok": true, "missing": missing }).to_string());
-                }
-                let drawn = nwn_bake::creature::thumbnail(
-                    game,
-                    gpu,
-                    &read_blueprint(Path::new(&r.input))?,
-                    &item_lookup(r.items.as_deref().map(Path::new), r.strict_items)?,
-                    Path::new(out_png),
-                    r.size.unwrap_or(256),
-                    r.anim.as_deref().unwrap_or("pause1"),
-                    r.t.unwrap_or(0.0),
-                    r.yaw.unwrap_or(60.0),
-                )?;
-                return Ok(
-                    serde_json::json!({ "ok": true, "missing": drawn.missing_models, "missing_items": drawn.missing_items }).to_string()
-                );
-            }
-            let look = look::ensure(
-                game,
-                gpu,
-                &read_blueprint(Path::new(&r.input))?,
-                &item_lookup(r.items.as_deref().map(Path::new), r.strict_items)?,
-                Path::new(&r.dir),
-                r.anim.as_deref().unwrap_or("pause1"),
-                r.t.unwrap_or(0.0),
-            )?;
-            Ok(serde_json::to_string(&look)?)
-        })();
-        match answer {
-            Ok(a) => writeln!(out, "{a}")?,
-            Err(e) => writeln!(out, "{}", serde_json::json!({ "error": format!("{e:#}") }))?,
-        }
+        writeln!(out, "{}", baker.answer_line(&line).0)?;
         out.flush()?;
     }
     Ok(())
+}
+
+/// `wasi-request`, the browser build's entry point (`docs/serve.md`, "One request a run"): one request, read whole from the file
+/// `request` or stdin, answered to the file `answer` or stdout, with only the games that request needs opened. The exit code is
+/// 1 when the answer is an error.
+fn wasi_request(g: &CharGame, request: Option<&Path>, answer_to: Option<&Path>) -> Result<i32> {
+    use std::io::{Read, Write};
+    let raw = match request {
+        Some(p) => read(p)?,
+        None => {
+            let mut raw = Vec::new();
+            std::io::stdin().read_to_end(&mut raw).context("reading the request from stdin")?;
+            raw
+        }
+    };
+    let line = String::from_utf8(raw).context("the request is not UTF-8")?;
+    let (answer, failed) = Baker::new(g)?.answer_line(line.trim());
+    match answer_to {
+        Some(p) => write(p, format!("{answer}\n"))?,
+        None => {
+            let mut out = std::io::stdout().lock();
+            writeln!(out, "{answer}")?;
+            out.flush()?;
+        }
+    }
+    Ok(i32::from(failed))
 }
 
 /// `area-scene`: see the command's help.
