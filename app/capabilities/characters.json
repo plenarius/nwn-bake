@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "characters",
+  "description": "Screen 6 of the app's own page: characters.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-character-blueprints",
+    "allow-character-open",
+    "allow-character-edit",
+    "allow-character-picture",
+    "allow-character-save"
+  ]
+}

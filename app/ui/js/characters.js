@@ -461,3 +461,24 @@ export class CharacterScreen {
         }
     }
 }
+
+/** Screen 6 in the page's bar (screens.js). */
+export const screen = {
+    id: 'characters',
+    title: 'Characters',
+    order: 60,
+    create: (page, el) => new CharacterScreen(page, el),
+    engine: {
+        desktop: {
+            /** `character(what, args)` calls `character_<what>`. Desktop only: it needs wgpu. */
+            character(what, args = {}) {
+                return this.core.invoke(`character_${what}`, args);
+            },
+        },
+        browser: {
+            character() {
+                return Promise.reject(new Error('Characters are drawn in the desktop app only.'));
+            },
+        },
+    },
+};

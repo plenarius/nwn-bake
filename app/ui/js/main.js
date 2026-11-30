@@ -1,22 +1,14 @@
 // SPDX-FileCopyrightText: Copyright (C) 2026 plenarius
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The page: its screens (`#module`, `#atlas`, `#area/<resref>`, `#area3d/<resref>`, `#publish`, `#characters`,
-// `#changes`), the job panel, and what they share (the engine, the open module, the app's status).
+// The page: its screens (screens.js: `#module`, `#atlas`, `#area/<resref>`, ...), the job panel, and what they share (the
+// engine, the open module, the app's status).
 
-import { AreaScreen } from './area.js';
-import { Area3dScreen } from './area3d.js';
-import { AssetsScreen } from './assets.js';
-import { AtlasScreen } from './atlas.js';
-import { ChangesScreen } from './changes.js';
-import { CharacterScreen } from './characters.js';
 import { h } from './dom.js';
-import { createEngine } from './engine.js';
+import { addMethods, createEngine } from './engine.js';
 import { JobPanel } from './jobs.js';
-import { ModuleScreen } from './open.js';
 import { desktopOnly } from './open-browser.js';
-import { PublishScreen } from './publish.js';
-import { SceneScreen } from './scene.js';
+import * as registry from './screens.js';
 import { UpdateBar } from './update.js';
 
 /** What every screen shares. */
@@ -58,17 +50,25 @@ export class Page {
 
 const page = new Page();
 page.jobs = new JobPanel(page, document.getElementById('jobs'));
-const screens = {
-    module: new ModuleScreen(page, document.getElementById('screen-module')),
-    atlas: new AtlasScreen(page, document.getElementById('screen-atlas')),
-    area: new AreaScreen(page, document.getElementById('screen-area')),
-    area3d: new Area3dScreen(page, document.getElementById('screen-area3d')),
-    publish: new PublishScreen(page, document.getElementById('screen-publish')),
-    characters: new CharacterScreen(page, document.getElementById('screen-characters')),
-    scene: new SceneScreen(page, document.getElementById('screen-scene')),
-    assets: new AssetsScreen(page, document.getElementById('screen-assets')),
-    changes: new ChangesScreen(page, document.getElementById('screen-changes')),
-};
+// (The bar, the sections and the stylesheets come from screens.js, in each screen's `order`.)
+const kinds = Object.values(registry).sort((a, b) => a.order - b.order);
+const styles = [...new Set(kinds.flatMap(k => k.styles ?? []))].map(href => {
+    const link = h('link', { rel: 'stylesheet', href });
+    document.head.append(link);
+    return new Promise(done => {
+        link.onload = done;
+        link.onerror = done;
+    });
+});
+const screens = {};
+for (const k of kinds) {
+    addMethods(page.engine, k);
+    document.querySelector('nav.screens').append(h('a', { href: `#${k.id}`, 'data-screen': k.id }, k.title));
+    const el = h('section', { id: `screen-${k.id}`, class: 'screen' });
+    document.querySelector('main').append(el);
+    screens[k.id] = k.create(page, el);
+    if (k.desktopOnly) screens[k.id].desktopOnly = k.desktopOnly;
+}
 page.screens = screens;
 
 function show() {
@@ -87,6 +87,7 @@ document.getElementById('jobs-toggle').addEventListener('click', () => page.jobs
 window.addEventListener('hashchange', show);
 
 async function start() {
+    await Promise.all(styles);
     try {
         page.status = await page.engine.status();
     } catch (err) {

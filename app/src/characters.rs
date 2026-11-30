@@ -28,6 +28,7 @@ use nwn_bake::items::{Items, MissingItem, slot_name};
 use nwn_bake::look::Look;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
+use tauri::Manager;
 
 use crate::{App, lock};
 
@@ -586,6 +587,65 @@ pub fn save(file: &Path, folder: &Path) -> Result<PathBuf> {
     let to = folder.join(file.file_name().context("no file name")?);
     std::fs::copy(file, &to).with_context(|| format!("copying to {}", to.display()))?;
     Ok(to)
+}
+
+/// The screen's state, beside the app's.
+pub fn setup(app: &tauri::App) {
+    app.manage(Chars::default());
+}
+
+type Chars = Arc<Characters>;
+
+/// Runs `f` on a blocking thread: the character commands draw.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> std::result::Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || f().map_err(|e| format!("{e:#}"))).await.map_err(|e| e.to_string())?
+}
+
+/// The open module's creature blueprints.
+#[tauri::command]
+pub fn character_blueprints(app: tauri::State<'_, crate::Shared>) -> std::result::Result<Vec<Json>, String> {
+    blueprints(app.inner()).map_err(|e| format!("{e:#}"))
+}
+
+/// Opens a character (a file, a blueprint of the open module, or a description) and makes its look.
+#[tauri::command]
+pub async fn character_open(
+    app: tauri::State<'_, crate::Shared>,
+    ch: tauri::State<'_, Chars>,
+    source: Source,
+) -> std::result::Result<State, String> {
+    let (app, ch) = (app.inner().clone(), ch.inner().clone());
+    blocking(move || open(&app, &ch, source)).await
+}
+
+/// Edits the character on the screen (part numbers, colours) and its pose; makes the parts that changed.
+#[tauri::command]
+pub async fn character_edit(
+    app: tauri::State<'_, crate::Shared>,
+    ch: tauri::State<'_, Chars>,
+    edits: Vec<Edit>,
+    anim: Option<String>,
+    t: Option<f32>,
+) -> std::result::Result<State, String> {
+    let (app, ch) = (app.inner().clone(), ch.inner().clone());
+    blocking(move || edit(&app, &ch, &edits, anim, t)).await
+}
+
+/// A portrait (PNG) or turntable (animated WebP) of the character on the screen.
+#[tauri::command]
+pub async fn character_picture(
+    app: tauri::State<'_, crate::Shared>,
+    ch: tauri::State<'_, Chars>,
+    picture: Picture,
+) -> std::result::Result<Json, String> {
+    let (app, ch) = (app.inner().clone(), ch.inner().clone());
+    blocking(move || self::picture(&app, &ch, &picture)).await
+}
+
+/// Copies a picture into a folder the person chose.
+#[tauri::command]
+pub fn character_save(file: String, folder: String) -> std::result::Result<String, String> {
+    save(Path::new(&file), Path::new(&folder)).map(|p| p.display().to_string()).map_err(|e| format!("{e:#}"))
 }
 
 #[cfg(test)]

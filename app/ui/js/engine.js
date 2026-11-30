@@ -3,41 +3,35 @@
 
 // The page's engine object (DESIGN-app.md, question 6): every job goes through it. Two sides with the same methods:
 //
-// - Desktop: the app's Tauri commands (app/src/main.rs), the library on the app's worker threads, and a `job-area` event per area.
+// - Desktop: the app's Tauri commands (app/src/), the library on the app's worker threads, and a `job-area` event per area.
 // - Browser: a Worker (worker.js) that runs nwn-bake built for WASI, one request a run, the requests `serve` takes
 //   (docs/serve.md). The page then needs no app: it loads as a plain static page.
 //
-// Methods: status(), pick(what, title), setGame(root, user), setSettings({ jobs, cache_mb }), openModule(path),
-// startJob(spec), cancelJob(id), jobs(), publish(dest, request), character(what, args), on(event, fn), url(out, file),
-// bytes(out, file); the browser's side also gameModule(path), cacheSize() and clearCache().
-// bytes(out, file); for screen 4 (changes.js) gitRefs(repo), startCompare(spec), comparison(id), comparePictures(id, area),
-// savePng(name, bytes).
-// `spec` is { kind: 'atlas' | 'area' | 'publish', areas: [resref] or null for all, request: serve's area_iso fields }.
+// The methods every screen shares are here: status(), pick(what, title), setGame(root, user), setSettings({ jobs, cache_mb }),
+// openModule(path), startJob(spec), cancelJob(id), jobs(), on(event, fn), url(out, file), bytes(out, file); the browser's side
+// also gameModule(path), cacheSize() and clearCache(). `spec` is { kind: 'atlas' | 'area' | 'publish', areas: [resref] or null
+// for all, request: serve's area_iso fields }.
 //
-// Screens 7 and 8 (assets.js, scene.js) call `objects(what, args)`: `what` is one of OBJECT_CALLS. In the browser only the lists
-// (`assets_index`, `assets_textures`) run; the pictures need the GPU (question 6).
-
-/** The desktop's commands for screens 7 and 8 (app/src/objects.rs, app/src/scene.rs). */
-export const OBJECT_CALLS = [
-    'assets_index',
-    'assets_textures',
-    'assets_texture',
-    'assets_palettes',
-    'assets_icons',
-    'assets_thumbs',
-    'assets_thumbs_cancel',
-    'scene_draw',
-    'scene_pick',
-    'scene_save',
-    'scene_load',
-    'scene_batch',
-    'scene_batch_cancel',
-];
+// A screen's own methods are in the screen's file (its `screen.engine`, screens.js), one set for each side; `addMethods` puts
+// them on the engine as the page starts, so a new screen's calls need no change here.
 
 /** The engine for this page: the desktop's when the app's bridge is there, else the browser's. */
 export function createEngine() {
     const tauri = globalThis.__TAURI__;
     return tauri?.core ? new DesktopEngine(tauri) : new BrowserEngine();
+}
+
+/** Puts a screen's own engine methods (`screen.engine.desktop` or `.browser`, for the engine's side) on `engine`. Both sides
+ *  must name the same methods, and no two screens the same one. */
+export function addMethods(engine, screen) {
+    const desktop = Object.keys(screen.engine?.desktop ?? {});
+    const browser = Object.keys(screen.engine?.browser ?? {});
+    const odd = [...desktop.filter(m => !browser.includes(m)), ...browser.filter(m => !desktop.includes(m))];
+    if (odd.length) throw new Error(`screen ${screen.id}: ${odd.join(', ')} must be on both sides of its engine`);
+    for (const [name, fn] of Object.entries(screen.engine?.[engine.side] ?? {})) {
+        if (name in engine) throw new Error(`screen ${screen.id}: the engine already has ${name}`);
+        engine[name] = fn.bind(engine);
+    }
 }
 
 /** `out` and `file` as one path: `file` is relative to `out` (a manifest's file names), unless it is absolute. */
@@ -85,41 +79,6 @@ class DesktopEngine {
 
     jobs() {
         return this.core.invoke('jobs');
-    }
-
-    publish(dest, request) {
-        return this.core.invoke('publish', { dest, request });
-    }
-
-    /** Screen 6 (characters.js): `character(what, args)` calls `character_<what>`. Desktop only: it needs wgpu. */
-    character(what, args = {}) {
-        return this.core.invoke(`character_${what}`, args);
-    }
-
-    /** One of OBJECT_CALLS, its arguments by name. */
-    objects(what, args = {}) {
-        return this.core.invoke(what, args);
-    }
-
-    gitRefs(repo) {
-        return this.core.invoke('git_refs', { repo });
-    }
-
-    startCompare(spec) {
-        return this.core.invoke('start_compare', { spec });
-    }
-
-    comparison(id) {
-        return this.core.invoke('comparison', { id });
-    }
-
-    comparePictures(id, area) {
-        return this.core.invoke('compare_pictures', { id, area });
-    }
-
-    /** Saves a PNG the page made; answers where, or null when the person cancels. */
-    savePng(name, bytes) {
-        return this.core.invoke('save_png', bytes, { headers: { name } });
     }
 
     /** Calls `fn` with each `job-area` (an area done), `job-stage` (a stage of an area) or `job` (a job ended) event's payload. */
@@ -237,47 +196,6 @@ class BrowserEngine {
 
     jobs() {
         return this.call('jobs');
-    }
-
-    /** `dest` is what `pick('save')` answered: a folder picked, or `zip`. */
-    publish(dest, request) {
-        return this.call('start-job', { kind: 'publish', areas: null, request, dest: dest || 'zip' });
-    }
-
-    character() {
-        return Promise.reject(new Error('Characters are drawn in the desktop app only.'));
-    }
-
-    /** The lists of screen 8 through the worker; the rest needs the GPU, which the browser build has not got. */
-    objects(what, args = {}) {
-        if (what === 'assets_index' || what === 'assets_textures') return this.call(what, args);
-        return Promise.reject(new Error('Pictures of objects and scenes need the GPU: they are drawn in the desktop app only.'));
-    }
-
-    // (Comparing two versions is the desktop app's for now: the WASI build opens one module a run and has no git.)
-    gitRefs() {
-        return Promise.reject(new Error('Comparing needs the desktop app for now.'));
-    }
-
-    startCompare() {
-        return this.gitRefs();
-    }
-
-    comparison() {
-        return Promise.resolve(null);
-    }
-
-    comparePictures() {
-        return this.gitRefs();
-    }
-
-    /** A download of the picture. */
-    async savePng(name, bytes) {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
-        a.download = name;
-        a.click();
-        return name;
     }
 
     on(name, fn) {

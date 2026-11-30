@@ -3,7 +3,7 @@
 
 //! NWN Bake as an app (docs/DESIGN-app.md): the `nwn_bake` library on worker threads inside a window. The window shows the
 //! app's own page (`ui/`), which asks for everything through its engine object (`ui/js/engine.js`); on the desktop that is
-//! these commands:
+//! these commands, and each screen's module's own (its `#[tauri::command]` functions, found by build.rs):
 //!
 //! - `status`: the game's folder and how it was found, the settings, the cache folder.
 //! - `pick`: a file or folder picker. `set_game`, `set_settings`: kept in the settings file ([`mod@settings`]).
@@ -12,10 +12,9 @@
 //!   `job-stage` event, and a job ended a `job` event.
 //! - `publish`: a job that writes the static site (`nwn_bake::site`, as `serve`'s `site` writes it).
 //! - A job of kind `area3d` bakes areas in 3D for screen 5 ([`mod@area3d`]).
-//! - `update`, `install_update`: a newer release, offered in the bar and installed on the person's yes ([`mod@update`]).
-//! - `character_*`: screen 6 ([`mod@characters`]).
-//! - `assets_*`: screen 8 ([`mod@objects`]); `scene_*`: screen 7 ([`mod@scene`]).
-//! - `git_refs`, `start_compare`, `comparison`, `compare_pictures`, `save_png`: screen 4, changes ([`mod@changes`]).
+//!
+//! A new screen's module is one `mod` line here, and one in `setup` if it keeps state; its commands need a permission, in a file
+//! of its own in `capabilities/` (README, "Development").
 //!
 //! `nwn-bake-app <module>` opens that module at the start. The page reads the pictures from the app's cache folder through
 //! Tauri's asset protocol.
@@ -299,60 +298,6 @@ fn publish(app: tauri::State<'_, Shared>, dest: String, request: serde_json::Map
     start(app.inner(), spec).map_err(|e| format!("{e:#}"))
 }
 
-type Chars = Arc<characters::Characters>;
-
-/// Runs `f` on a blocking thread: the character commands draw.
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> anyhow::Result<T> + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(move || f().map_err(|e| format!("{e:#}"))).await.map_err(|e| e.to_string())?
-}
-
-/// The open module's creature blueprints.
-#[tauri::command]
-fn character_blueprints(app: tauri::State<'_, Shared>) -> Result<Vec<Value>, String> {
-    characters::blueprints(app.inner()).map_err(|e| format!("{e:#}"))
-}
-
-/// Opens a character (a file, a blueprint of the open module, or a description) and makes its look.
-#[tauri::command]
-async fn character_open(
-    app: tauri::State<'_, Shared>,
-    ch: tauri::State<'_, Chars>,
-    source: characters::Source,
-) -> Result<characters::State, String> {
-    let (app, ch) = (app.inner().clone(), ch.inner().clone());
-    blocking(move || characters::open(&app, &ch, source)).await
-}
-
-/// Edits the character on the screen (part numbers, colours) and its pose; makes the parts that changed.
-#[tauri::command]
-async fn character_edit(
-    app: tauri::State<'_, Shared>,
-    ch: tauri::State<'_, Chars>,
-    edits: Vec<characters::Edit>,
-    anim: Option<String>,
-    t: Option<f32>,
-) -> Result<characters::State, String> {
-    let (app, ch) = (app.inner().clone(), ch.inner().clone());
-    blocking(move || characters::edit(&app, &ch, &edits, anim, t)).await
-}
-
-/// A portrait (PNG) or turntable (animated WebP) of the character on the screen.
-#[tauri::command]
-async fn character_picture(
-    app: tauri::State<'_, Shared>,
-    ch: tauri::State<'_, Chars>,
-    picture: characters::Picture,
-) -> Result<Value, String> {
-    let (app, ch) = (app.inner().clone(), ch.inner().clone());
-    blocking(move || characters::picture(&app, &ch, &picture)).await
-}
-
-/// Copies a picture into a folder the person chose.
-#[tauri::command]
-fn character_save(file: String, folder: String) -> Result<String, String> {
-    characters::save(Path::new(&file), Path::new(&folder)).map(|p| p.display().to_string()).map_err(|e| format!("{e:#}"))
-}
-
 fn main() {
     #[allow(unused_mut, reason = "only a debug build swaps the page")]
     let mut context = tauri::generate_context!();
@@ -361,42 +306,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![
-            status,
-            pick,
-            set_game,
-            set_settings,
-            open_module,
-            start_job,
-            cancel_job,
-            jobs,
-            publish,
-            update::update,
-            update::install_update,
-            character_blueprints,
-            character_open,
-            character_edit,
-            character_picture,
-            character_save,
-            objects::assets_index,
-            objects::assets_textures,
-            objects::assets_texture,
-            objects::assets_palettes,
-            objects::assets_icons,
-            objects::assets_thumbs,
-            objects::assets_thumbs_cancel,
-            scene::scene_draw,
-            scene::scene_pick,
-            scene::scene_save,
-            scene::scene_load,
-            scene::scene_batch,
-            scene::scene_batch_cancel,
-            changes::git_refs,
-            changes::start_compare,
-            changes::comparison,
-            changes::compare_pictures,
-            changes::save_png,
-        ])
+        // (Every `#[tauri::command]` in src/, listed by build.rs.)
+        .invoke_handler(include!(concat!(env!("OUT_DIR"), "/commands.rs")))
         .setup(|tauri_app| {
             let paths = tauri_app.path();
             let config = paths.app_config_dir()?;
@@ -427,12 +338,11 @@ fn main() {
                 start_module: std::env::args_os().nth(1).map(PathBuf::from),
             });
             tauri_app.manage(app);
-            let updates = Arc::new(update::Updates::new());
-            update::check(tauri_app.handle().clone(), updates.clone());
-            tauri_app.manage(updates);
-            tauri_app.manage(Arc::new(characters::Characters::default()));
-            tauri_app.manage(Arc::new(objects::Objects::default()));
-            tauri_app.manage(Arc::new(changes::Store::default()));
+            // Each module's own state, a line each.
+            changes::setup(tauri_app);
+            characters::setup(tauri_app);
+            objects::setup(tauri_app);
+            update::setup(tauri_app);
             // (NWN_BAKE_APP_SCREEN opens a screen at once, `atlas` or `area/<resref>`: for the smoke test's pictures.)
             let screen = std::env::var("NWN_BAKE_APP_SCREEN").map_or_default(|s| format!("#{s}"));
             WebviewWindowBuilder::new(tauri_app, "main", WebviewUrl::App(format!("index.html{screen}").into()))

@@ -252,3 +252,6 @@ export class ModuleScreen {
             );
     }
 }
+
+/** Screen 1 in the page's bar (screens.js). */
+export const screen = { id: 'module', title: 'Module', order: 10, create: (page, el) => new ModuleScreen(page, el) };

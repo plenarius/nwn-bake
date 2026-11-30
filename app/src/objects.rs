@@ -42,6 +42,11 @@ pub struct Objects {
 
 pub type State<'a> = tauri::State<'a, Arc<Objects>>;
 
+/// The state of screens 7 and 8, beside the app's.
+pub fn setup(app: &tauri::App) {
+    tauri::Manager::manage(app, Arc::new(Objects::default()));
+}
+
 /// The game objects come from: the open module's, else the game alone. True when it is the module's.
 pub fn game(app: &Shared, objects: &Objects) -> Result<(Arc<Game>, bool)> {
     if let Some(m) = lock(&app.module).as_ref() {

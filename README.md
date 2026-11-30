@@ -396,6 +396,22 @@ The app builds its page (`app/ui/`) into the binary, so a page edit needs a rebu
 with `NWN_BAKE_APP_UI=app/ui cargo run -p nwn-bake-app` reads the page from that folder instead, and reloads the window when a
 file in it changes. A file missing from the folder comes from the built-in page. Release builds ignore the variable.
 
+A screen of the app is files of its own, so screens built side by side don't touch the same lines:
+
+- **The page:** the screen's file in `app/ui/js/` exports `screen` (its id, title, place in the bar, stylesheets, and its own
+  engine methods for the desktop and the browser; `app/ui/js/screens.js` says what each is), plus a line in `screens.js` that
+  names it. The bar, the sections and the stylesheet links are made from those as the page starts.
+- **The app:** the screen's module in `app/src/` holds its commands (`#[tauri::command]`, found by `app/build.rs`, which lists
+  them for Tauri) and its state (a `setup` function), and `app/capabilities/<screen>.json` allows its commands to the page; the
+  build stops when a command has no permission. `main.rs` gets the `mod` line, and a `setup` call if the module keeps state.
+
+A change that users would notice gets a changelog entry as a file of its own, `changelog.d/<short-name>.md` (the branch's name
+will do), holding the bullet (or bullets) it would have put under `## Unreleased` in CHANGELOG.md, in the same style, with links
+to our files written from `changelog.d/` (`../docs/X.md`). Don't edit CHANGELOG.md itself: each pull request's own file means two
+of them never conflict there. `scripts/changelog.sh preview` shows the files as that section, and `scripts/changelog.sh check`
+(run by CI) checks them. The release's pull request runs `scripts/changelog.sh release X.Y.Z`, which folds them into the
+version's section and deletes them.
+
 ## Credits
 
 nwn-bake is built on the [Moonglow Toolset](https://github.com/jadzziaa/moonglow-toolset) by **jadzziaa** (GPL-3.0), a module

@@ -78,6 +78,13 @@ fn how(handle: &tauri::AppHandle) -> How {
     }
 }
 
+/// The updater's state, and a look for a newer release in the background.
+pub fn setup(app: &tauri::App) {
+    let updates = Arc::new(Updates::new());
+    check(app.handle().clone(), updates.clone());
+    app.manage(updates);
+}
+
 /// Reads `latest.json` (on Tauri's async runtime) and keeps what it offers. A failure is logged, and the bar offers nothing.
 pub fn check(handle: tauri::AppHandle, updates: Arc<Updates>) {
     tauri::async_runtime::spawn(async move {
