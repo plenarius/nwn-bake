@@ -15,7 +15,8 @@ description = "NWN Bake: a module's areas as pictures, in a window, with the nwn
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# WebP pictures, as the command writes them by default (the same keys as its runs); `creature` for the characters screen.
+# WebP pictures, as the command writes them by default (the same keys as its runs); `creature` for the characters screen and
+# the pictures of objects and scenes (screens 6 to 8), drawn on the GPU or Mesa lavapipe.
 nwn-bake = { path = "../nwn-bake", features = ["webp", "creature"] }
 anyhow.workspace = true
 mg-core.workspace = true

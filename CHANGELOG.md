@@ -24,6 +24,11 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
 - **Characters: the GPU adapter.** `creature::gpu()` takes only Vulkan, Metal and Direct3D 12 adapters that are WebGPU-compliant,
   a GPU before the software one (`creature::pick_adapter`). A program that also loads a webview saw Mesa's OpenGL adapter, which
   it took and wgpu then failed to validate; CI's Linux tests no longer need `NWN_BAKE_SOFTWARE=1` round it.
+- **NWN Bake: the scene composer and the assets (screens 7 and 8).** Scenes are laid out on a ground plane, drawn with the
+  library's `scene` and saved as its spec, so `nwn-bake scene` draws the same picture byte for byte; templates, a turntable, and a
+  batch of one picture a file or a CSV row. The assets list every `placeables.2da` row with its size, footprint, light and
+  particles, a picture of each drawn in the background (cancellable), its textures and PLT layers, the item icons and the
+  palettes. The app now builds the library with `creature`; the browser shows the lists without pictures.
 - **The browser build: `nwn-bake wasi-request`.** One request (as `serve` takes them) a run, from a file or stdin, its answer to a
   file or stdout, for NWN Bake's page to run in a Worker on the visitor's own game folder. `scripts/build-wasm.sh` builds it for
   WASI without the `creature` feature, and CI keeps `nwn-bake.wasm`. Under WASI the game is only where `--root` says (no install

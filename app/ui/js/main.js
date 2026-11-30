@@ -6,6 +6,7 @@
 
 import { AreaScreen } from './area.js';
 import { Area3dScreen } from './area3d.js';
+import { AssetsScreen } from './assets.js';
 import { AtlasScreen } from './atlas.js';
 import { CharacterScreen } from './characters.js';
 import { h } from './dom.js';
@@ -13,6 +14,7 @@ import { createEngine } from './engine.js';
 import { JobPanel } from './jobs.js';
 import { ModuleScreen } from './open.js';
 import { PublishScreen } from './publish.js';
+import { SceneScreen } from './scene.js';
 import { UpdateBar } from './update.js';
 
 /** What every screen shares. */
@@ -56,6 +58,8 @@ const screens = {
     area3d: new Area3dScreen(page, document.getElementById('screen-area3d')),
     publish: new PublishScreen(page, document.getElementById('screen-publish')),
     characters: new CharacterScreen(page, document.getElementById('screen-characters')),
+    scene: new SceneScreen(page, document.getElementById('screen-scene')),
+    assets: new AssetsScreen(page, document.getElementById('screen-assets')),
 };
 page.screens = screens;
 

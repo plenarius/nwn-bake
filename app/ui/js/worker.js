@@ -19,6 +19,7 @@ import { ConsoleStdout, Directory, File, OpenFile, PreopenDirectory, WASI } from
 
 const ENTRY = ['nwn-bake', 'wasi-request', '--root', '/game'];
 const enc = new TextEncoder();
+const dec = new TextDecoder();
 
 /** A file of a picked folder, read whole the first time nwn-bake opens it. */
 class PickedFile extends File {
@@ -231,6 +232,16 @@ const calls = {
     },
     jobs: () => state.jobs,
     read,
+    // (Screen 8's lists: serve's `placeables_index`, written to a file and read back, and `textures_of`.)
+    assets_index: async () => {
+        await request({ placeables_index: '/out/placeables.json' });
+        const placeables = JSON.parse(dec.decode(read('/out/placeables.json')));
+        return { module: false, placeables, command: 'nwn-bake placeables placeables.json --root <game>' };
+    },
+    assets_textures: async ({ row }) => {
+        const t = await request({ textures_of: row });
+        return { ...t, command: `nwn-bake textures ${row} --root <game>` };
+    },
 };
 
 self.onmessage = async ev => {

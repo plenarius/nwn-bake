@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "objects",
+  "description": "Screens 7 and 8 of the app's own page: the scene composer and the assets.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-assets-index",
+    "allow-assets-textures",
+    "allow-assets-texture",
+    "allow-assets-palettes",
+    "allow-assets-icons",
+    "allow-assets-thumbs",
+    "allow-assets-thumbs-cancel",
+    "allow-scene-draw",
+    "allow-scene-pick",
+    "allow-scene-save",
+    "allow-scene-load",
+    "allow-scene-batch",
+    "allow-scene-batch-cancel"
+  ]
+}

@@ -11,6 +11,26 @@
 // startJob(spec), cancelJob(id), jobs(), publish(dest, request), character(what, args), on(event, fn), url(out, file),
 // bytes(out, file).
 // `spec` is { kind: 'atlas' | 'area' | 'publish', areas: [resref] or null for all, request: serve's area_iso fields }.
+//
+// Screens 7 and 8 (assets.js, scene.js) call `objects(what, args)`: `what` is one of OBJECT_CALLS. In the browser only the lists
+// (`assets_index`, `assets_textures`) run; the pictures need the GPU (question 6).
+
+/** The desktop's commands for screens 7 and 8 (app/src/objects.rs, app/src/scene.rs). */
+export const OBJECT_CALLS = [
+    'assets_index',
+    'assets_textures',
+    'assets_texture',
+    'assets_palettes',
+    'assets_icons',
+    'assets_thumbs',
+    'assets_thumbs_cancel',
+    'scene_draw',
+    'scene_pick',
+    'scene_save',
+    'scene_load',
+    'scene_batch',
+    'scene_batch_cancel',
+];
 
 /** The engine for this page: the desktop's when the app's bridge is there, else the browser's. */
 export function createEngine() {
@@ -72,6 +92,11 @@ class DesktopEngine {
     /** Screen 6 (characters.js): `character(what, args)` calls `character_<what>`. Desktop only: it needs wgpu. */
     character(what, args = {}) {
         return this.core.invoke(`character_${what}`, args);
+    }
+
+    /** One of OBJECT_CALLS, its arguments by name. */
+    objects(what, args = {}) {
+        return this.core.invoke(what, args);
     }
 
     /** Calls `fn` with each `job-area` (an area done), `job-stage` (a stage of an area) or `job` (a job ended) event's payload. */
@@ -176,6 +201,12 @@ class BrowserEngine {
 
     character() {
         return Promise.reject(new Error('Characters are drawn in the desktop app only.'));
+    }
+
+    /** The lists of screen 8 through the worker; the rest needs the GPU, which the browser build has not got. */
+    objects(what, args = {}) {
+        if (what === 'assets_index' || what === 'assets_textures') return this.call(what, args);
+        return Promise.reject(new Error('Pictures of objects and scenes need the GPU: they are drawn in the desktop app only.'));
     }
 
     on(name, fn) {

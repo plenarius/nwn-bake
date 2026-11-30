@@ -298,6 +298,14 @@ cargo run --release -p nwn-bake-app [-- <module>]
 - **Jobs:** a bar per job, the areas that failed with their errors and a retry, cancel (the areas not yet started), the threads
   and memory (`--jobs`, `--cache-mb`) with the measurements under Memory, and for every job the `nwn-bake area-iso` (or
   `area-3d`) command that does the same.
+- **Scene:** placeables, models, creatures, items and described characters on a ground plane seen from above: drag to move, the
+  wheel to turn, Shift and the wheel to scale; the camera (free or at a side, perspective or orthographic), the picture's size,
+  lines, axis markers and a turntable. Draw shows the picture and the `nwn-bake scene` command; the spec saves and opens as the
+  JSON that command reads, so a script draws the same picture. Templates lay the objects out (a lineup, two side by side, an item
+  sheet, a chess board); a batch draws the spec once for each file of a folder or row of a CSV (`"{file}"`, `"{row}"`).
+- **Assets:** every `placeables.2da` row with a model, with its size, footprint, light and particles, filtered and searched, each
+  with a picture drawn in the background into the cache (named by the row's art fingerprint); a row's textures, a PLT as its
+  layers, "Add to scene"; the item icons and the PLT palettes. In the browser, the list without pictures.
 - **Publish:** a folder of static pages, the layout `area-iso --all` writes plus `index.html` (the atlas) and a page per area with
   its views and its transitions as links. It opens from the folder (`file://`) and from any static host.
 
