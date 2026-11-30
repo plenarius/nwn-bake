@@ -2,7 +2,8 @@
 
 All notable changes to nwn-bake. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, a minor version may
 change the library's API. The area manifest has its own version (`docs/area-iso.md`), and the cache keys hold the pictures'
-version (`PICTURES_VERSION`), which changes whenever a picture would.
+version (`PICTURES_VERSION`), which changes whenever a picture would. Changes not released yet wait in `changelog.d/`, a file
+each, until the release puts them in its section.
 
 ## Unreleased
 

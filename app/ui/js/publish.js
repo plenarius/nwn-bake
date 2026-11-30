@@ -116,3 +116,24 @@ export class PublishScreen {
         }
     }
 }
+
+/** The last screen in the page's bar (screens.js). */
+export const screen = {
+    id: 'publish',
+    title: 'Publish',
+    order: 90,
+    create: (page, el) => new PublishScreen(page, el),
+    engine: {
+        desktop: {
+            publish(dest, request) {
+                return this.core.invoke('publish', { dest, request });
+            },
+        },
+        browser: {
+            /** `dest` is what `pick('save')` answered: a folder picked, or `zip`. */
+            publish(dest, request) {
+                return this.call('start-job', { kind: 'publish', areas: null, request, dest: dest || 'zip' });
+            },
+        },
+    },
+};

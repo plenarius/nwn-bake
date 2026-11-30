@@ -75,6 +75,10 @@ jobs:
           done
           npm install -g --prefix "$HOME/.local" html-validate@11.21.0 markdownlint-cli2@0.24.0
           pipx install reuse==6.3.0
+      # The changelog's fragments (changelog.d/) and the fold's own test. In a pull request, an entry added to CHANGELOG.md's
+      # `## Unreleased` instead of a fragment is a warning.
+      - name: scripts/changelog.sh check, tests/changelog.sh
+        run: scripts/changelog.sh check && tests/changelog.sh
       - name: The app's Linux packages (WebKitGTK), for building the workspace
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev >/dev/null
       - name: scripts/check.sh

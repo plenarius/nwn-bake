@@ -316,3 +316,6 @@ export class Area3dScreen {
         this.hint.textContent = 'Orbit: drag to turn, right-drag to pan, wheel to zoom. Click a placeable or a door.';
     }
 }
+
+/** Screen 5 in the page's bar (screens.js). */
+export const screen = { id: 'area3d', title: '3D', order: 50, create: (page, el) => new Area3dScreen(page, el) };

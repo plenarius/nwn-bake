@@ -408,3 +408,28 @@ export class AssetsScreen {
         }
     }
 }
+
+/** Screen 8 in the page's bar (screens.js). Its engine method `objects(what, args)` is also the scene screen's: `what` is one
+ *  of the commands of app/src/objects.rs and app/src/scene.rs. */
+export const screen = {
+    id: 'assets',
+    title: 'Assets',
+    order: 80,
+    styles: ['objects.css'],
+    create: (page, el) => new AssetsScreen(page, el),
+    engine: {
+        desktop: {
+            /** A command, its arguments by name. */
+            objects(what, args = {}) {
+                return this.core.invoke(what, args);
+            },
+        },
+        browser: {
+            /** The lists of screen 8 through the worker; the rest needs the GPU, which the browser build has not got. */
+            objects(what, args = {}) {
+                if (what === 'assets_index' || what === 'assets_textures') return this.call(what, args);
+                return Promise.reject(new Error('Pictures of objects and scenes need the GPU: they are drawn in the desktop app only.'));
+            },
+        },
+    },
+};

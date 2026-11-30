@@ -571,3 +571,55 @@ export class ChangesScreen {
         }
     }
 }
+
+/** Screen 4 in the page's bar (screens.js). */
+export const screen = {
+    id: 'changes',
+    title: 'Changes',
+    order: 40,
+    styles: ['changes.css'],
+    create: (page, el) => new ChangesScreen(page, el),
+    engine: {
+        desktop: {
+            gitRefs(repo) {
+                return this.core.invoke('git_refs', { repo });
+            },
+            startCompare(spec) {
+                return this.core.invoke('start_compare', { spec });
+            },
+            comparison(id) {
+                return this.core.invoke('comparison', { id });
+            },
+            comparePictures(id, area) {
+                return this.core.invoke('compare_pictures', { id, area });
+            },
+            /** Saves a PNG the page made; answers where, or null when the person cancels. */
+            savePng(name, bytes) {
+                return this.core.invoke('save_png', bytes, { headers: { name } });
+            },
+        },
+        // (Comparing two versions is the desktop app's for now: the WASI build opens one module a run and has no git.)
+        browser: {
+            gitRefs() {
+                return Promise.reject(new Error('Comparing needs the desktop app for now.'));
+            },
+            startCompare() {
+                return this.gitRefs();
+            },
+            comparison() {
+                return Promise.resolve(null);
+            },
+            comparePictures() {
+                return this.gitRefs();
+            },
+            /** A download of the picture. */
+            async savePng(name, bytes) {
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+                a.download = name;
+                a.click();
+                return name;
+            },
+        },
+    },
+};

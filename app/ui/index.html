@@ -12,39 +12,18 @@
         <script type="importmap">
             { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
         </script>
-        <link rel="stylesheet" href="objects.css">
-        <link rel="stylesheet" href="changes.css">
         <script type="module" src="js/main.js"></script>
     </head>
     <body>
         <header class="bar">
             <strong class="brand">NWN Bake</strong>
             <span id="update" class="update"></span>
-            <nav aria-label="Screens">
-                <a href="#module" data-screen="module">Module</a>
-                <a href="#atlas" data-screen="atlas">Atlas</a>
-                <a href="#area" data-screen="area">Area</a>
-                <a href="#changes" data-screen="changes">Changes</a>
-                <a href="#area3d" data-screen="area3d">3D</a>
-                <a href="#characters" data-screen="characters">Characters</a>
-                <a href="#scene" data-screen="scene">Scene</a>
-                <a href="#assets" data-screen="assets">Assets</a>
-                <a href="#publish" data-screen="publish">Publish</a>
-            </nav>
+            <!-- The screens' links and sections are made from js/screens.js as the page starts. -->
+            <nav class="screens" aria-label="Screens"></nav>
             <span id="module-name" class="muted"></span>
             <button type="button" id="jobs-toggle" class="jobs-toggle">Jobs <span id="jobs-count"></span></button>
         </header>
-        <main>
-            <section id="screen-module" class="screen"></section>
-            <section id="screen-atlas" class="screen"></section>
-            <section id="screen-area" class="screen"></section>
-            <section id="screen-area3d" class="screen"></section>
-            <section id="screen-scene" class="screen"></section>
-            <section id="screen-assets" class="screen"></section>
-            <section id="screen-publish" class="screen"></section>
-            <section id="screen-characters" class="screen"></section>
-            <section id="screen-changes" class="screen"></section>
-        </main>
+        <main></main>
         <aside id="jobs" class="jobs" hidden></aside>
     </body>
 </html>

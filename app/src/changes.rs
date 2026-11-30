@@ -396,6 +396,11 @@ fn one_picture(
 #[derive(Default)]
 pub struct Store(Mutex<std::collections::HashMap<u64, Arc<Comparison>>>);
 
+/// The screen's state, beside the app's.
+pub fn setup(app: &tauri::App) {
+    tauri::Manager::manage(app, Arc::new(Store::default()));
+}
+
 /// The branches, tags and recent commits of the repository `repo` is in.
 #[tauri::command]
 pub async fn git_refs(repo: String) -> Result<Vec<Ref>, String> {

@@ -904,3 +904,6 @@ const TEMPLATES = {
         },
     },
 };
+
+/** Screen 7 in the page's bar (screens.js). It calls the engine through the assets screen's `objects(what, args)`. */
+export const screen = { id: 'scene', title: 'Scene', order: 70, styles: ['objects.css'], create: (page, el) => new SceneScreen(page, el) };

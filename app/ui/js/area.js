@@ -363,3 +363,6 @@ export class AreaScreen {
         });
     }
 }
+
+/** Screen 3 in the page's bar (screens.js). */
+export const screen = { id: 'area', title: 'Area', order: 30, create: (page, el) => new AreaScreen(page, el) };

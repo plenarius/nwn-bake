@@ -9,7 +9,6 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-#[cfg(target_os = "linux")]
 use tauri::Manager;
 use tauri::utils::config::BundleType;
 use tauri_plugin_updater::{Update, UpdaterExt};
@@ -76,6 +75,13 @@ fn how(handle: &tauri::AppHandle) -> How {
         Some(BundleType::Deb) => How::Deb,
         _ => How::Download,
     }
+}
+
+/// The updater's state, and a look for a newer release in the background.
+pub fn setup(app: &tauri::App) {
+    let updates = Arc::new(Updates::new());
+    check(app.handle().clone(), updates.clone());
+    app.manage(updates);
 }
 
 /// Reads `latest.json` (on Tauri's async runtime) and keeps what it offers. A failure is logged, and the bar offers nothing.

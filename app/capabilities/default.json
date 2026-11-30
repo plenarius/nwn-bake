@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The app's own page (ui/).",
+  "description": "The app's own page (ui/): the commands every screen shares. Each screen with commands of its own has a file here.",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -15,16 +15,6 @@
     "allow-jobs",
     "allow-publish",
     "allow-update",
-    "allow-install-update",
-    "allow-character-blueprints",
-    "allow-character-open",
-    "allow-character-edit",
-    "allow-character-picture",
-    "allow-character-save",
-    "allow-git-refs",
-    "allow-start-compare",
-    "allow-comparison",
-    "allow-compare-pictures",
-    "allow-save-png"
+    "allow-install-update"
   ]
 }

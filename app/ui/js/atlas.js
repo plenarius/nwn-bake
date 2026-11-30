@@ -227,3 +227,6 @@ export class AtlasScreen {
         this.tick = setTimeout(() => this.draw(), 100);
     }
 }
+
+/** Screen 2 in the page's bar (screens.js). */
+export const screen = { id: 'atlas', title: 'Atlas', order: 20, create: (page, el) => new AtlasScreen(page, el) };
