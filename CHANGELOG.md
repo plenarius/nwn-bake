@@ -6,6 +6,11 @@ version (`PICTURES_VERSION`), which changes whenever a picture would.
 
 ## Unreleased
 
+- **The app's page from a folder, in debug builds.** `NWN_BAKE_APP_UI=<folder>` serves the page from that folder, so a page
+  edit shows on a reload without a rebuild. Release builds ignore it.
+- **The 3D screen's doors name the area's resref when two areas share a name.** Chapter 1's warehouse door led to "Beggar's Nest:
+  Warehouse", which read as the warehouse itself; it is the other area of that name, `map_m1q5r`. A door into its own area
+  says so.
 - **`compare` with a user folder per side.** `--user-a` and `--user-b` open each side's game from its own user folder (its
   haks and `override/`), so one module can be compared against two hak folders; either defaults to the shared `--user`.
 - **`placeables`: particles only where an emitter draws.** A row's `emitters` was true for any emitter node, so boxes, barrels
