@@ -33,7 +33,7 @@ case "$what" in
         mkdir -p "$cache"
         for t in "${tools[@]}"; do
             read -r name url sum <<<"$t"
-            curl -fsSL -o "$cache/$name" "$url"
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o "$cache/$name" "$url"
             echo "$sum  $cache/$name" | sha256sum -c - >&2
             chmod +x "$cache/$name"
         done
