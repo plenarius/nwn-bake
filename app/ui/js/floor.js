@@ -37,6 +37,28 @@ export function standable(f, x, y) {
     return s.walkable && !s.blocked;
 }
 
+/** Where a walker at `at` ([x, y]) ends after trying to move (dx, dy) metres, keeping `keep` metres from floor it can't stand on.
+ *  The way is tried in steps of a quarter sample, so a long step (a slow frame, running) can't jump a placeable one sample thick
+ *  or slip through a diagonal one; a step that is blocked is tried along each axis alone, so the walker slides along a wall. */
+export function move(f, at, dx, dy, keep) {
+    const ok = (x, y, mx, my) => {
+        const d = Math.hypot(mx, my) || 1;
+        // (A diagonal step needs both samples beside it too, or it slips between two blocked ones that meet at a corner.)
+        const corner = !mx || !my || (standable(f, x + mx, y) && standable(f, x, y + my));
+        return corner && standable(f, x + mx, y + my) && standable(f, x + mx + (mx / d) * keep, y + my + (my / d) * keep);
+    };
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (f.spacing / 4)));
+    const [sx, sy] = [dx / n, dy / n];
+    let [x, y] = at;
+    for (let s = 0; s < n; s++) {
+        if (ok(x, y, sx, sy)) [x, y] = [x + sx, y + sy];
+        else if (ok(x, y, sx, 0)) x += sx;
+        else if (ok(x, y, 0, sy)) y += sy;
+        else break;
+    }
+    return [x, y];
+}
+
 /** The standable sample nearest (x, y), as a game point [x, y, z]; null when the area has none. */
 export function nearestStandable(f, x, y) {
     const c = sampleAt(f, x, y);
