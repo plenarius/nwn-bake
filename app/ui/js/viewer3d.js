@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { nearestStandable, sampleAt, standable } from './floor.js';
+import { move, nearestStandable, sampleAt } from './floor.js';
 
 /** Eye height over the floor in walk mode, metres. */
 export const EYE = 1.7;
@@ -211,8 +211,8 @@ export class Viewer {
         this.camera.updateMatrixWorld();
     }
 
-    /** One step of the walk: `dt` seconds of the keys held. A step onto floor that can't be stood on is taken along one axis only, so
-     *  the walker slides along a wall. */
+    /** One step of the walk: `dt` seconds of the keys held. How far it gets is `move`'s (floor.js): it keeps off walls and
+     *  placeables and slides along them. */
     step(dt) {
         const k = this.keys;
         const ahead = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
@@ -225,15 +225,7 @@ export class Viewer {
         const [sy, cy] = [Math.sin(this.walk.yaw), Math.cos(this.walk.yaw)];
         const dx = (-sy * ahead + cy * side) * speed;
         const dy = (cy * ahead + sy * side) * speed;
-        const [x, y] = this.walk.at;
-        // (The floor KEEP metres further on must be standable too, so the eye stays off the walls.)
-        const ok = (mx, my) => {
-            const d = Math.hypot(mx, my) || 1;
-            return standable(this.floor, x + mx, y + my) && standable(this.floor, x + mx + (mx / d) * KEEP, y + my + (my / d) * KEEP);
-        };
-        if (ok(dx, dy)) this.walk.at = [x + dx, y + dy];
-        else if (ok(dx, 0)) this.walk.at = [x + dx, y];
-        else if (ok(0, dy)) this.walk.at = [x, y + dy];
+        this.walk.at = move(this.floor, this.walk.at, dx, dy, KEEP);
         this.placeWalker();
         return true;
     }

@@ -43,7 +43,8 @@ jobs:
           set -euo pipefail
           bin="$HOME/.local/bin"; mkdir -p "$bin"; echo "$bin" >> "$GITHUB_PATH"
           cd "$RUNNER_TEMP"
-          get() { curl -fsSL -o "$2" "$1"; }
+          # (GitHub's release downloads fail now and then with odd codes, such as 618: retried, not failed.)
+          get() { curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o "$2" "$1"; }
           get https://github.com/EmbarkStudios/cargo-deny/releases/download/0.20.2/cargo-deny-0.20.2-x86_64-unknown-linux-musl.tar.gz cargo-deny.tgz
           # Biome's standalone binary, for the app's page (app/ui, nwn-bake/site)
           get https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%402.6.6/biome-linux-x64-musl biome
@@ -81,6 +82,9 @@ jobs:
         run: scripts/changelog.sh check && tests/changelog.sh
       - name: The app's Linux packages (WebKitGTK), for building the workspace
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev >/dev/null
+      # The page's own rules that need no browser (tests/ui): the 3D walk's floor.
+      - name: The page's tests
+        run: node --test 'tests/ui/*.test.mjs'
       - name: scripts/check.sh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
