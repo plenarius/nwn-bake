@@ -14,6 +14,8 @@ path = [
     "**/*.json",
     "**/*.jsonl",
     "**/*.yml",
+    # The Vault page body, pasted there as it is.
+    "vault/description.html",
     "**/*.hbs",
     "**/*.png",
     # The app's icon (app/icons/icon.svg is its source) and the sizes made from it.
