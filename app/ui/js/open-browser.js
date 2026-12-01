@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (C) 2026 plenarius
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Screen 1 in a browser (DESIGN-app.md, decision 6): the visitor picks the game folder (and the user folder, for haks) with a
-// button or by dropping it on the panel, then a module: one of the game's own, a `.mod` or a module folder. What the browser keeps between
+// Screen 1 in a browser (DESIGN-app.md, decision 6): the visitor drags the game folder (and the user folder, for haks) onto the
+// page, or browses for it, then a module: one of the game's own, a `.mod` or a module folder. What the browser keeps between
 // visits (the pictures and their manifests, in the site's private storage) is shown with a button to clear it.
 
 import { fill, h, toast } from './dom.js';
@@ -40,13 +40,6 @@ function dropTarget(el, engine, what, done, note) {
     });
 }
 
-/** What the browser says when a folder is picked with the button: nothing, or "upload" for the folder field. */
-function pickNote() {
-    return globalThis.showDirectoryPicker
-        ? 'Choose a folder, or drop it on this panel.'
-        : 'Drop a folder on this panel to skip the browser\'s question: it calls a folder chosen with the button an "upload", though nothing is sent anywhere.';
-}
-
 /** The game's folder (picked), the user folder, and the cache. */
 export function browserGame(screen, s) {
     const engine = screen.page.engine;
@@ -55,11 +48,12 @@ export function browserGame(screen, s) {
         screen.page.status = await engine.status();
         screen.render();
     };
-    const choose = (what, label) =>
+    const choose = (what, label, cls = 'link') =>
         h(
             'button',
             {
                 type: 'button',
+                class: cls,
                 onclick: async () => {
                     note.textContent = '';
                     try {
@@ -71,7 +65,7 @@ export function browserGame(screen, s) {
             },
             label,
         );
-    const cache = h('span', { class: 'muted' }, 'Measuring the cache…');
+    const cache = h('span', {}, 'Measuring the cache…');
     const clear = h(
         'button',
         {
@@ -88,37 +82,34 @@ export function browserGame(screen, s) {
     const measure = async () => {
         const c = await engine.cacheSize();
         cache.textContent = c.stored
-            ? `Kept in this browser: ${c.files} files, ${size(c.bytes)} of pictures and manifests. `
-            : `This browser keeps nothing between visits: ${c.files} files, ${size(c.bytes)} in memory. `;
+            ? `Pictures kept in this browser: ${size(c.bytes)}. `
+            : `This browser keeps nothing between visits (${size(c.bytes)} in memory). `;
     };
     measure();
     screen.measureCache = measure;
-    const game = s.game.root
-        ? h('p', {}, 'Game: ', h('code', {}, s.game.root), ' (picked) ', choose('game', 'Change…'))
-        : h(
-              'div',
-              {},
-              h('p', {}, 'NWN Bake needs Neverwinter Nights: Enhanced Edition. Choose its folder (the one with data/ and lang/).'),
-              h('p', { class: 'buttons' }, choose('game', 'Choose the game folder…')),
-          );
     const panel = h(
         'div',
         { class: 'panel' },
-        game,
-        h(
-            'p',
-            {},
-            s.settings.user
-                ? ['User folder: ', h('code', {}, s.settings.user), ' ']
-                : 'No user folder (its hak/ and tlk/ add custom content). ',
-            choose('user', s.settings.user ? 'Change…' : 'Choose the user folder…'),
-        ),
-        h(
-            'p',
-            { class: 'muted' },
-            `${pickNote()} The folders stay on this computer: the page reads only the files nwn-bake asks for, as it asks. Pick them again on each visit.`,
-        ),
-        h('p', {}, cache, clear),
+        s.game.root
+            ? [
+                  h('p', {}, 'Game: ', h('code', {}, s.game.root), ' ', choose('game', 'Change…')),
+                  s.settings.user
+                      ? h('p', {}, 'User folder: ', h('code', {}, s.settings.user), ' ', choose('user', 'Change…'))
+                      : h(
+                            'div',
+                            { class: 'dropzone' },
+                            h('p', {}, 'Drag your user folder here for haks and custom content (optional)'),
+                            choose('user', 'or browse…'),
+                        ),
+              ]
+            : h(
+                  'div',
+                  { class: 'dropzone big' },
+                  h('p', { class: 'lead' }, 'Drag your Neverwinter Nights folder here'),
+                  h('p', { class: 'muted' }, 'The one with data/ and lang/ in it'),
+                  choose('game', 'or browse…'),
+              ),
+        h('p', { class: 'muted' }, 'Your files stay on this computer. ', cache, clear),
         note,
     );
     dropTarget(panel, engine, 'folder', refresh, note);
@@ -134,6 +125,7 @@ export function browserOpener(screen, s) {
             'button',
             {
                 type: 'button',
+                class: 'link',
                 onclick: async () => {
                     try {
                         const p = await engine.pick(what, label);
@@ -176,8 +168,13 @@ export function browserOpener(screen, s) {
     const panel = h(
         'div',
         { class: 'panel' },
-        h('p', { class: 'buttons' }, choose('module', 'Open a .mod…'), choose('module-folder', 'Open a module folder or project…')),
-        h('p', { class: 'muted' }, 'Or drop a .mod or a module folder on this panel.'),
+        h(
+            'div',
+            { class: 'dropzone' },
+            h('p', { class: 'lead' }, 'Drag a module here'),
+            h('p', { class: 'muted' }, 'A .mod file, a module folder or a nasher project'),
+            h('p', {}, 'or browse for ', choose('module', 'a .mod'), ' or ', choose('module-folder', 'a folder'), '…'),
+        ),
         screen.note,
         own,
     );
