@@ -3,10 +3,11 @@
 
 // A character in 3D from `look`'s parts folder (nwn_bake::look, docs/serve.md): each part's meshes from `chunk/<id>`, plain
 // textures from `tex/`, and PLT textures from `plt/` coloured here from `palette/`, so a recolour costs no file. The game's axes
-// are kept (z up), lit as the portraits are. Particle emitters are not drawn.
+// are kept (z up), lit as the portraits are. A part's particle emitters run in particles.js, every frame while there are any.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { ParticleField } from './particles.js';
 
 /** The palette each PLT layer is coloured from, in layer order (mg_image::plt::PALETTES). */
 const PALETTES = [
@@ -167,6 +168,31 @@ export class CharacterView {
         if (this.renderer) this.renderer.render(this.scene, this.camera);
     }
 
+    /** The parts' particle fields. */
+    fields() {
+        return [...this.parts.values()].map(g => g.userData.particles).filter(f => f?.size);
+    }
+
+    /** Runs the particles, a frame at a time, while any part has some (a frame drawn only when the window shows it). */
+    run() {
+        if (this.running || !this.renderer) return;
+        this.running = true;
+        let last = performance.now();
+        const tick = now => {
+            const fields = this.fields();
+            if (!fields.length || !this.el.isConnected) {
+                this.running = false;
+                return;
+            }
+            const dt = (now - last) / 1000;
+            last = now;
+            for (const f of fields) f.tick(dt, this.camera, this.root);
+            this.draw();
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    }
+
     async file(name) {
         const res = await fetch(await this.url(this.dir, name));
         if (!res.ok) throw new Error(`${name}: ${res.status}`);
@@ -255,6 +281,12 @@ export class CharacterView {
             group.add(m);
         }
         group.userData = { id: part.id, colours: (part.colors ?? []).join(',') };
+        if (head.emitters?.length) {
+            const field = new ParticleField({ url: e => this.url(this.dir, `tex/${e.file}.png`), topRowFirst: true });
+            await field.add(head.emitters);
+            group.add(field.group);
+            group.userData.particles = field;
+        }
         return group;
     }
 
@@ -268,6 +300,7 @@ export class CharacterView {
         for (const [key, g] of this.parts) {
             if (!wanted.has(key)) {
                 this.root.remove(g);
+                g.userData.particles?.dispose();
                 this.parts.delete(key);
             }
         }
@@ -279,6 +312,7 @@ export class CharacterView {
             this.root.add(g);
         }
         this.draw();
+        this.run();
     }
 
     /** Recolours every coloured part at once: layer `layer` (0 to 9) takes colour `n`. */
@@ -304,7 +338,12 @@ export class CharacterView {
     /** The box round what is shown, `[[x, y, z], [x, y, z]]` in game metres; null when nothing is. */
     bounds() {
         if (!this.root?.children.length) return null;
-        const b = new THREE.Box3().setFromObject(this.root);
+        // (The meshes only: the particles' buffers change every frame.)
+        const b = new THREE.Box3();
+        this.root.updateMatrixWorld();
+        this.root.traverse(o => {
+            if (o.userData.mesh) b.expandByObject(o);
+        });
         if (b.isEmpty()) return null;
         return [b.min.toArray(), b.max.toArray()];
     }
