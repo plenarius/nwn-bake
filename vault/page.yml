@@ -1,0 +1,56 @@
+# The Neverwinter Vault page, copied there after each release by the maintainer's Vault update step.
+# description.html is the page body; {{app}} is the version of the latest published release.
+# The page: https://neverwintervault.org/project/nwnee/other/tool/nwn-bake (created 2026-12-01).
+node: 31830
+version: "{{app}}"
+description: description.html
+releases:
+  app: plenarius/nwn-bake
+checksums:
+  app: [SHA256SUMS]
+new:
+  title: NWN Bake
+  category: "-Tool"
+  game: "NwN:EE"
+  requirements: [OC, Xp1, Xp2]
+  language: [English]
+  licensing: ["Open - Free & open only if project also open"]
+  permission_detail: "GPL-3.0 (the downloads include Moonglow, GPL-3.0-only). Source: https://github.com/plenarius/nwn-bake"
+  tags: "module, area, pictures, 3d, character, tool"
+  summary: "See a module's areas as pictures, walk them in 3D, dress a character, lay out a scene and publish the lot as web pages, all drawn from the game's own files. Desktop app for Windows, macOS and Linux, or try it in your browser."
+images:
+  # The handbook's screenshots (0.8.0, the game's Chapter 1, 1200 wide), converted to JPEG on upload: the Vault takes no WebP.
+  - [docs/assets/app/docks.webp, "The Docks of Chapter 1, drawn from the game's files"]
+  - [docs/assets/app/atlas.webp, "Atlas: every area of the module as a picture"]
+  - [docs/assets/app/area.webp, "Area: from the four corners and the top, with its transitions"]
+  - [docs/assets/app/3d.webp, "3D: orbit an area or walk its floor at eye height"]
+  - [docs/assets/app/characters.webp, "Characters: a .bic or .utc in 3D, with its animations and portraits"]
+  - [docs/assets/app/changes.webp, "Changes: two versions of a module, side by side"]
+  - [docs/assets/app/scene.webp, "Scene: placeables, creatures and items laid out and drawn"]
+  - [docs/assets/app/assets.webp, "Assets: every placeable with its picture, size and textures"]
+  - [docs/assets/app/publish-atlas.webp, "Publish: the module as static web pages"]
+  - [docs/assets/app/publish-area.webp, "Publish: an area's page, transitions as links"]
+  - [docs/assets/app/module.webp, "Module: haks in load order, talk table and areas"]
+  - [docs/assets/app/jobs.webp, "Jobs: each job with the nwn-bake command that does the same"]
+  - [docs/assets/app/browser.webp, "In a browser: drag your game folder onto the page"]
+related:
+  # The Vault page's Related projects, in order: our other tools.
+  - ["NWN Landscaper", "https://neverwintervault.org/project/nwnee/other/tool/nwn-landscaper"]
+  - ["NUI Designer", "https://neverwintervault.org/project/nwnee/other/tool/nui-designer"]
+  - ["Clean Models Extended Edition", "https://neverwintervault.org/project/nwnee/other/tool/clean-models-extended-edition-model-decompile-repair-and-compile"]
+files:
+  - release: app
+    asset: "nwn-bake-app-{{app}}-windows-x86_64-setup.exe"
+    upload_as: "nwn-bake-app-{{app}}-windows-x86_64-setup.exe"
+    label: "Windows 10 and 11 (x64) installer"
+  - release: app
+    # The Vault doesn't take dmg files; macOS opens the zip by itself.
+    asset: "nwn-bake-app-{{app}}-macos-universal.dmg"
+    upload_as: "nwn-bake-app-{{app}}-macos-universal.zip"
+    pack: zip
+    label: "macOS 11 or later (Apple silicon and Intel)"
+  - release: app
+    asset: "nwn-bake-app-{{app}}-linux-x86_64.AppImage"
+    upload_as: "nwn-bake-app-{{app}}-linux-x86_64.7z"
+    pack: 7z # the Vault doesn't take AppImage files
+    label: "Linux (x86_64) AppImage"
