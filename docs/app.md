@@ -64,8 +64,9 @@ script or CI.
 
 [NWN Bake in the browser](https://baker.layonara.com/try/) is the same page, with nwn-bake built for WebAssembly in place of the
 desktop engine. Drag your game folder onto the page (and your user folder, for haks), then a module, or browse for them. The
-page reads the files where they are and sends nothing anywhere. The pictures it draws are kept in the browser's storage for this site, and the Module screen has a button to clear them. Publish saves a zip to
-download, or writes to a folder you pick where the browser allows it.
+page reads the files where they are and sends nothing anywhere. The pictures it draws are kept in the browser's storage for
+this site, and the Module screen has a button to clear them. Publish saves a zip to download, or writes to a folder you pick
+where the browser allows it.
 
 It runs on one thread, so a large module takes longer than in the app. These need the desktop app:
 
