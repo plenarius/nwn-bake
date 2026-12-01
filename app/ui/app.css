@@ -205,9 +205,35 @@ h4 {
     margin-bottom: 10px;
 }
 
+/* (Browser: where a folder or module is dragged, open-browser.js. The whole panel takes the drop.) */
+.dropzone {
+    border: 2px dashed var(--line);
+    border-radius: 8px;
+    padding: 14px;
+    margin: 8px 0;
+    text-align: center;
+}
+
+.dropzone.big {
+    padding: 48px 16px;
+}
+
+.dropzone p {
+    margin: 4px 0;
+}
+
+.dropzone .lead {
+    font-size: 1.25em;
+    font-weight: 600;
+}
+
 .panel.drop {
     outline: 2px dashed var(--accent);
     outline-offset: 2px;
+}
+
+.panel.drop .dropzone {
+    border-color: var(--accent);
 }
 
 .panel label,
