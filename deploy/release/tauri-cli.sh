@@ -19,7 +19,7 @@ esac
 bin=$(dirname "$(command -v cargo)")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-curl -fsSL -o "$work/$asset" "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v$version/$asset"
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o "$work/$asset" "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v$version/$asset"
 if command -v sha256sum >/dev/null; then got=$(sha256sum "$work/$asset"); else got=$(shasum -a 256 "$work/$asset"); fi
 [ "${got%% *}" = "$sum" ] || { echo "tauri-cli: $asset's checksum is ${got%% *}, not $sum" >&2; exit 1; }
 case "$asset" in
