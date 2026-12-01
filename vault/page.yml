@@ -33,6 +33,11 @@ images:
   - [docs/assets/app/module.webp, "Module: haks in load order, talk table and areas"]
   - [docs/assets/app/jobs.webp, "Jobs: each job with the nwn-bake command that does the same"]
   - [docs/assets/app/browser.webp, "In a browser: drag your game folder onto the page"]
+related:
+  # The Vault page's Related projects, in order: our other tools.
+  - ["NWN Landscaper", "https://neverwintervault.org/project/nwnee/other/tool/nwn-landscaper"]
+  - ["NUI Designer", "https://neverwintervault.org/project/nwnee/other/tool/nui-designer"]
+  - ["Clean Models Extended Edition", "https://neverwintervault.org/project/nwnee/other/tool/clean-models-extended-edition-model-decompile-repair-and-compile"]
 files:
   - release: app
     asset: "nwn-bake-app-{{app}}-windows-x86_64-setup.exe"
