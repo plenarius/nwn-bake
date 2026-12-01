@@ -162,9 +162,6 @@ page does on nwn-bake for WASI.
 Still to do, none of it a new decision:
 
 - The first tagged release with the app: the signing, notarizing and updater steps run only on a tag.
-- Where the browser page is hosted. The CI artifact is ready for any static host; publishing it is the maintainer's call.
-- One shared list of screens, so a new screen adds a file and does not edit the navigation, the command registration and the
-  stylesheet that every other screen edits.
 - In the characters screen, the 3D view draws no particle emitters (a weapon's flames); the part files carry them.
 - The scene composer edits on a 2D plan; a live 3D view is optional.
 - A real GPU, a real Mac and Windows have not run the app beyond CI: the 3D screen draws about 1,000 calls for a town.
