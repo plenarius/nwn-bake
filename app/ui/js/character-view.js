@@ -3,7 +3,7 @@
 
 // A character in 3D from `look`'s parts folder (nwn_bake::look, docs/serve.md): each part's meshes from `chunk/<id>`, plain
 // textures from `tex/`, and PLT textures from `plt/` coloured here from `palette/`, so a recolour costs no file. The game's axes
-// are kept (z up). Particle emitters are not drawn.
+// are kept (z up), lit as the portraits are. Particle emitters are not drawn.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -21,6 +21,44 @@ const PALETTES = [
     'pal_tattoo01',
     'pal_tattoo01',
 ];
+
+// The portraits' light (mg_render's AreaLight::default, which `nwn_bake::creature` draws them in): a grey ambient and a sun
+// towards (4000, 4500, 7000), in linear colour, with the renderer's softened falloff (shader.wgsl, the area light), so the 3D view
+// is lit as the portraits and turntables are. The sun stays in the world's axes while the model is turned to face south, as
+// `scene` turns it: it lights the character from behind, on its left.
+const AMBIENT = 0.35 ** 2.2;
+const SUN = 0.85 ** 2.2;
+const SUN_TOWARD = new THREE.Vector3(4000, 4500, 7000).normalize();
+
+const VERTEX = `
+varying vec2 vUv;
+varying vec3 vNormal;
+void main() {
+    vUv = uv;
+    vNormal = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+const FRAGMENT = `
+uniform sampler2D map;
+uniform bool hasMap;
+uniform vec3 color;
+uniform vec3 diffuse;
+uniform float opacity;
+uniform float cutoff;
+uniform vec3 sun;
+varying vec2 vUv;
+varying vec3 vNormal;
+void main() {
+    vec4 t = hasMap ? texture2D(map, vUv) : vec4(color, 1.0);
+    if (t.a < cutoff) discard;
+    vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+    float ndl = dot(n, sun);
+    // (Light reaches a little past the terminator, as the renderer's does.)
+    float a = ndl > -0.25 ? 2.0 * smoothstep(0.0, 2.0, ndl * 0.8 + 0.2) : 0.0;
+    gl_FragColor = vec4(t.rgb * diffuse * (${AMBIENT.toFixed(6)} + ${SUN.toFixed(6)} * a), t.a * opacity);
+    #include <colorspace_fragment>
+}`;
 
 /** A part's file: its JSON and the numbers it points at. */
 export function readChunk(buf) {
@@ -106,10 +144,6 @@ export class CharacterView {
         this.controls.target.set(0, 0, 0.95);
         this.controls.update();
         this.controls.addEventListener('change', () => this.draw());
-        this.scene.add(new THREE.HemisphereLight(0xdfe6f2, 0x4a4036, 1.6));
-        const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-        sun.position.set(-2, -4, 6);
-        this.scene.add(sun);
         this.renderer.setClearColor(0x2a2d36);
         this.root = new THREE.Group();
         // (A model faces north; turned to face south, towards the camera, as `scene` draws a creature by default.)
@@ -176,18 +210,29 @@ export class CharacterView {
     }
 
     async material(mesh, colors) {
-        const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+        const u = {
+            map: { value: null },
+            hasMap: { value: false },
+            // (No texture: the diffuse alone gives the colour; a texture missing: grey.)
+            color: { value: mesh.texture ? new THREE.Color(0.6, 0.6, 0.6) : new THREE.Color(1, 1, 1) },
+            // (The material's diffuse scales the light, as the renderer's does; its gamma colour made linear.)
+            diffuse: { value: new THREE.Color().setRGB(...(mesh.diffuse ?? [1, 1, 1]).map(c => c ** 2.2)) },
+            opacity: { value: 1 },
+            cutoff: { value: mesh.alpha ? 0.4 : 0 },
+            sun: { value: SUN_TOWARD },
+        };
         if (mesh.texture) {
             try {
-                m.map = mesh.plt ? await this.pltTexture(mesh.texture, colors) : await this.plainTexture(mesh.texture);
+                u.map.value = mesh.plt ? await this.pltTexture(mesh.texture, colors) : await this.plainTexture(mesh.texture);
+                u.hasMap.value = true;
             } catch {
-                m.color.setRGB(0.6, 0.6, 0.6);
+                // (A texture missing: grey.)
             }
-        } else if (mesh.diffuse) m.color.setRGB(...mesh.diffuse);
-        if (mesh.alpha) m.alphaTest = 0.4;
+        }
+        const m = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide });
         if (mesh.materialAlpha != null && mesh.materialAlpha < 1) {
             m.transparent = true;
-            m.opacity = mesh.materialAlpha;
+            u.opacity.value = mesh.materialAlpha;
             m.depthWrite = false;
         }
         return m;
