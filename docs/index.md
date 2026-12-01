@@ -3,6 +3,8 @@
 Pictures, 3D areas and characters from a **Neverwinter Nights: Enhanced Edition** module, drawn from the game's own files, for
 builders and for anyone making a website or tool that shows a module.
 
+![Chapter 1's Docks drawn from the south-west by nwn-bake area-iso](assets/app/docks.webp)
+
 It comes three ways:
 
 - **The app, NWN Bake:** open a module and see every area as a picture, walk it in 3D, dress a character, lay out a scene and

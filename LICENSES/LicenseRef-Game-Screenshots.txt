@@ -1,0 +1,4 @@
+The screenshots in docs/assets/app/ show Neverwinter Nights: Enhanced Edition content (its areas, models and textures, as
+nwn-bake draws them from the game's own Chapter 1 module). That content belongs to Beamdog and Wizards of the Coast and is not
+licensed by this project: it is shown only to illustrate what NWN Bake does. Neverwinter Nights is a trademark of its owners.
+nwn-bake is not affiliated with or endorsed by Beamdog or Wizards of the Coast.

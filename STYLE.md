@@ -253,6 +253,10 @@ license. The one exception for data is layout data measured from how the game be
 the game has no file to read it from: the area editor's path node layouts, coordinates measured on a real game install and marked
 `CC0-1.0` in that repository's `REUSE.toml`.
 
+The one exception for pictures: nwn-bake's handbook shows its screens on the game's own Chapter 1 (`docs/assets/app/`), as
+screenshots, never as the game's files. `REUSE.toml` marks them as showing the game's content, which is not ours to license
+(`LicenseRef-Game-Screenshots`).
+
 The one exception for code is the area editor's route simulator (`src/sim.rs`, `src/sim/` in
 [github.com/plenarius/nwn-landscaper](https://github.com/plenarius/nwn-landscaper)): our own reimplementation of how the NWN:EE game
 server plans a creature's walk inside an area, kept so that the areas we export walk the way the server routes them
