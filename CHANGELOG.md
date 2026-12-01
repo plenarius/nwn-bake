@@ -5,8 +5,29 @@ change the library's API. The area manifest has its own version (`docs/area-iso.
 version (`PICTURES_VERSION`), which changes whenever a picture would. Changes not released yet wait in `changelog.d/`, a file
 each, until the release puts them in its section.
 
-## Unreleased
+## 0.8.0 (2026-12-01)
 
+- **NWN Bake, Characters: the 3D view is lit as the portraits are**, with the renderer's daylight and its softened falloff. It
+  was lit from the other side and about half again as bright.
+- **NWN Bake, Characters: the 3D view runs particle emitters**, a weapon's flames for one, with the particle engine of Moonglow's
+  renderer ported to the page (`app/ui/js/particles.js`).
+- **NWN Bake, Characters: equipped items the game takes off are listed, with why** (a missing feat, a use limitation), and drawn
+  without, as the game draws them. The creature list now shows the blueprint that is open, also when it was opened from the address.
+- **NWN Bake: a Theme choice in the bar.** System, Light or Dark, kept between runs. Dark already followed the system, but
+  WebKitGTK takes that from the GTK theme, so a light desktop never showed it.
+- **A screen of the app is files of its own.** Each screen's page file says its place in the bar, its stylesheets and its own
+  engine methods, and the bar is made from them; each screen's module in `app/src/` holds its commands, which the build finds,
+  and its state, with its permissions in a file of its own in `app/capabilities/`. Changelog entries wait in `changelog.d/`, a
+  file each ([README](README.md#development)). The app looks and works as before.
+- **NWN Bake, 3D: walking no longer passes through thin placeables or diagonal walls.** A step on a slow frame could jump a
+  placeable one sample (0.625 m) thick, and a diagonal step could slip between two blocked samples meeting at a corner; the way is
+  now tried in short steps.
+- **NWN Bake in the browser starts with a place to drag the game folder**, then the user folder and a module, each with a
+  "browse" link. A folder chosen by browsing made Brave, Firefox and Safari ask to "upload" every file, though nothing is sent;
+  dragging asks nothing.
+- **A handbook site, with NWN Bake in the browser.** [baker.layonara.com](https://baker.layonara.com/) has the install steps, the
+  app screen by screen and the command reference, built from `docs/`; [/try/](https://baker.layonara.com/try/) runs the app's page
+  with nwn-bake for WebAssembly. A merge to main publishes both (`.github/workflows/docs.yml`).
 - **The app's page from a folder, in debug builds.** `NWN_BAKE_APP_UI=<folder>` serves the page from that folder, so a page
   edit shows on a reload without a rebuild. Release builds ignore it.
 - **The 3D screen's doors name the area's resref when two areas share a name.** Chapter 1's warehouse door led to "Beggar's Nest:
