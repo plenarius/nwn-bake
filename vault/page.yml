@@ -1,7 +1,7 @@
 # The Neverwinter Vault page, copied there after each release by the maintainer's Vault update step.
 # description.html is the page body; {{app}} is the version of the latest published release.
-# node: null until the page is created; then its node id goes here.
-node: null
+# The page: https://neverwintervault.org/project/nwnee/other/tool/nwn-bake (created 2026-12-01).
+node: 31830
 version: "{{app}}"
 description: description.html
 releases:
