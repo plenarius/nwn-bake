@@ -45,3 +45,14 @@ path = "app/ui/vendor/browser_wasi_shim/**"
 precedence = "override"
 SPDX-FileCopyrightText = "bjorn3 and the browser_wasi_shim contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+# The handbook's screenshots (docs/assets/app/): NWN Bake's own screens, showing the game's Chapter 1 as it draws it. The app's
+# part is ours; the game's art in them is not ours to license (STYLE.md, "Never in these repositories", its one exception).
+[[annotations]]
+path = "docs/assets/app/**"
+precedence = "override"
+SPDX-FileCopyrightText = [
+    "Copyright (C) 2026 plenarius",
+    "Neverwinter Nights: Enhanced Edition content: Beamdog and Wizards of the Coast",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later AND LicenseRef-Game-Screenshots"
