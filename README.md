@@ -52,7 +52,7 @@ scripts/build-debian.sh                    # a Linux binary for Debian 12 and ne
 ### Install the app
 
 NWN Bake, the app (below), has an installer on the same [releases page](https://github.com/plenarius/nwn-bake/releases), from
-0.8.0:
+0.9.0:
 
 - **Windows:** `nwn-bake-app-<version>-windows-x86_64-setup.exe` installs it for you alone, with no administrator.
 - **macOS 11 and newer:** open `nwn-bake-app-<version>-macos-universal.dmg` and drag NWN Bake to Applications.
