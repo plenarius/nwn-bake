@@ -185,7 +185,7 @@ nowhere is left off the creature, with a warning on stderr that names the object
   "bounds": [[-2.1, -0.6, 0.0], [8.0, 0.7, 2.3]],
   "points": [[600.0, 455.2], [1012.7, 301.4]],
   "objects": [
-    {"kind": "placeable", "bounds": [[-0.5, -0.5, 0.0], [0.5, 0.5, 1.1]], "missing_models": [], "missing_items": []}
+    {"kind": "placeable", "bounds": [[-0.5, -0.5, 0.0], [0.5, 0.5, 1.1]], "missing_models": [], "missing_items": [], "missing_parts": []}
   ]
 }
 ```
@@ -198,7 +198,9 @@ nowhere is left off the creature, with a warning on stderr that names the object
 - `frames`: a turntable's frames, in their order: each one's `camera` and `points`, as above. Not there without a turntable.
 - `objects`: one for each object, in the spec's order: its kind (`placeable`, `model`, `creature`, `character` or `item`), its
   box, the models it names that the game does not have or cannot read (`name`, or `name: why`), and the equipped items not found
-  (`{"slot", "resref"}`, as `serve` gives them).
+  (`{"slot", "resref"}`, as `serve` gives them). For a creature or a character, `missing_parts`: its parts whose model the game
+  does not have for its race, gender and phenotype, each with what was drawn instead (the default phenotype's part, or nothing), as
+  `models` lists them ([README](../README.md#other-commands)). Each is a warning on stderr too.
 
 ## In `serve`
 

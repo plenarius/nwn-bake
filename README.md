@@ -323,6 +323,7 @@ the WASI build's entry point and has not been run yet.
 | `creature <file.bic\|.utc> <out-dir> [--anim name] [--t seconds] [--items dir]` | A character as one scene (`scene.json`, `tex/*.png`) |
 | `placeable <row> <out-dir> [--anim name] [--t seconds] [--tex old=new]...` | A placeables.2da row as one scene, as `creature` writes a character's (`scene.json` with `name`, `row` and `model`, `tex/`) |
 | `describe <file.bic\|.utc>` | A character as a list of parts (JSON) |
+| `models <file.bic\|.utc> [--items dir]` | Every model a character's parts name, what is drawn for each and where it comes from (JSON) |
 | `look <file.bic\|.utc> <parts-dir>` | `describe`, and writes the parts, textures and palettes the folder does not have |
 | `part <spec.json> <out>` | One part's meshes, as `look` writes them (the spec: below) |
 | `thumb <file.utc> <out.png> [size [yaw]] [--items dir]` | A picture of a creature |
@@ -342,6 +343,30 @@ found that the creature may not wear is left off as the game takes it off when i
 needs, such as a martial weapon's proficiency, or a use limitation leaves it out), with a line saying why (`warning: equipped item
 not worn, drawn without it: nw_wswss001 (righthand): the game takes it off: ...`); that is never an error. These
 commands, and `item-thumb`, read nwn_gff's JSON (`.utc.json`, `.uti.json`) as well as binary files.
+
+A part whose model the game does not have for the creature's race, gender and phenotype is drawn as the game draws it: a mounted
+or large phenotype's part as its `DefaultPhenoType`'s (`phenotype.2da`), a helmet as its base item's `DefaultModel`, anything
+else not at all. A rider's head and body are phenotype 0's in the game's own models, so the first is no fault. For the others,
+`creature`, `describe`, `look`, `thumb` and `scene` write a line on stderr (`warning: part model missing: chest (ArmorPart_Torso
+75): pmd0_chest075, nothing drawn: not found`) and list the part in their answer's `missing_parts`. `models` lists every part,
+drawn as asked or not:
+
+```json
+[{"slot": "head", "field": "Appearance_Head", "number": 1, "model": "pmh3_head001", "drawn": "pmh0_head001", "from": "game",
+  "note": "not found; drawn as the default phenotype's (pmh0)", "default_phenotype": true}]
+```
+
+- `slot`: `skeleton`, `head`, `helmet`, `robe`, `cloak`, `wings`, `tail`, or a body part by its name in the models (`chest`,
+  `shinl`, `bicepr`, ...).
+- `field` and `number`: where the part's number was read, on the creature (`BodyPart_Torso`, `Wings_New`), its armour
+  (`ArmorPart_Torso`) or the item (`ModelPart1`).
+- `model`: the model asked for, on the creature's own skeleton (null when the 2da row names none); `drawn`: what is drawn
+  (null: nothing); `from`: the hak (`name.hak`), `override` or `game` it is read from; `note`: why another model or none is drawn;
+  `default_phenotype`: what is drawn is the default phenotype's part, which is not counted as missing.
+
+The game reads `Wings_New` and `Tail_New` where a creature has them, and the legacy `Wings` and `Tail` only where it doesn't. A
+legacy field that differs from the EE one is listed with nothing drawn, so a blueprint from before EE that carries both shows
+which one counts. Weapons and shields are not listed: `item-thumb` names an item's models.
 
 `part`'s spec is a pose (`anim`, `t`) and a `base` and a `part` as `describe` and `look` print them (`nwn_bake::look::PartSpec`:
 `model`, `attach`, `scale`, `textures`, `env_map`, `animated`, `colored`; their `id` and `colors` are ignored). With `part` null,

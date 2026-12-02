@@ -197,6 +197,16 @@ fn warn_missing_items(missing: &[nwn_bake::items::MissingItem]) {
     }
 }
 
+/// A warning a line for each part whose model the game does not have, with what was drawn instead; `object` names the scene's
+/// object it is on.
+#[cfg(feature = "creature")]
+fn warn_missing_parts(missing: &[nwn_bake::creature::PartModel], object: Option<usize>) {
+    let on = object.map_or_else(String::new, |i| format!("object {i}: "));
+    for p in missing.iter().filter(|p| p.missing()) {
+        note!("warning: {on}part model missing: {p}");
+    }
+}
+
 /// What a warning calls an equipped item drawn without.
 #[cfg(feature = "creature")]
 fn item_warning(m: &nwn_bake::items::MissingItem) -> &'static str {
@@ -338,6 +348,19 @@ enum Cmd {
         input: PathBuf,
         #[command(flatten)]
         pose: Pose,
+        #[command(flatten)]
+        items: ItemArgs,
+        #[command(flatten)]
+        game: CharGame,
+    },
+    /// Every model a character's body parts, robe, cloak, head or helmet, wings and tail name, what is drawn for each (the model, a
+    /// fallback, or nothing) and where it comes from (a hak, override or the game), as JSON on stdout; a warning on stderr for each
+    /// one not drawn as asked
+    #[cfg(feature = "creature")]
+    Models {
+        /// The character (.bic) or creature blueprint (.utc, or nwn_gff's .utc.json)
+        #[arg(value_name = "FILE")]
+        input: PathBuf,
         #[command(flatten)]
         items: ItemArgs,
         #[command(flatten)]
@@ -906,6 +929,7 @@ fn run(command: Cmd) -> Result<i32> {
             let game = open_game(&game)?;
             let baked = nwn_bake::creature::bake_creature(&game, &gpu()?, &read_blueprint(&input)?, &items, &out_dir, &pose.anim, pose.t)?;
             warn_missing_items(&baked.missing_items);
+            warn_missing_parts(&baked.missing_parts, None);
             if !baked.missing_models.is_empty() {
                 note!("missing models: {:?}", baked.missing_models);
             }
@@ -918,6 +942,7 @@ fn run(command: Cmd) -> Result<i32> {
             let drawn =
                 nwn_bake::creature::thumbnail(&game, &gpu()?, &read_blueprint(&input)?, &items, &out, size, &pose.anim, pose.t, yaw)?;
             warn_missing_items(&drawn.missing_items);
+            warn_missing_parts(&drawn.missing_parts, None);
             if !drawn.missing_models.is_empty() {
                 note!("missing models: {:?}", drawn.missing_models);
             }
@@ -965,6 +990,7 @@ fn run(command: Cmd) -> Result<i32> {
                 for m in &o.missing_items {
                     note!("warning: object {i}: {}, drawn without it: {m}", item_warning(m));
                 }
+                warn_missing_parts(&o.missing_parts, Some(i));
                 if !o.missing_models.is_empty() {
                     note!("object {i}: missing models: {:?}", o.missing_models);
                 }
@@ -986,7 +1012,16 @@ fn run(command: Cmd) -> Result<i32> {
             let game = open_game(&game)?;
             let look = look::describe(&game, &read_blueprint(&input)?, &items, &pose.anim, pose.t)?;
             warn_missing_items(&look.missing_items);
+            warn_missing_parts(&look.models, None);
             println!("{}", serde_json::to_string(&look)?);
+        }
+        #[cfg(feature = "creature")]
+        Cmd::Models { input, items, game } => {
+            let items = items.open()?;
+            let game = open_game(&game)?;
+            let models = nwn_bake::creature::parts::part_models(&game, &read_blueprint(&input)?, &items)?;
+            warn_missing_parts(&models, None);
+            println!("{}", serde_json::to_string(&models)?);
         }
         #[cfg(feature = "creature")]
         Cmd::Look { input, parts_dir, pose, items, game } => {
@@ -994,6 +1029,7 @@ fn run(command: Cmd) -> Result<i32> {
             let game = open_game(&game)?;
             let look = look::ensure(&game, &gpu()?, &read_blueprint(&input)?, &items, &parts_dir, &pose.anim, pose.t)?;
             warn_missing_items(&look.missing_items);
+            warn_missing_parts(&look.models, None);
             println!("{}", serde_json::to_string(&look)?);
         }
         #[cfg(feature = "creature")]
@@ -1276,7 +1312,7 @@ impl Baker {
                 r.t.unwrap_or(0.0),
                 r.yaw.unwrap_or(60.0),
             )?;
-            return Ok(serde_json::json!({ "ok": true, "missing": drawn.missing_models, "missing_items": drawn.missing_items }).to_string());
+            return Ok(serde_json::json!({ "ok": true, "missing": drawn.missing_models, "missing_items": drawn.missing_items, "missing_parts": drawn.missing_parts }).to_string());
         }
         let look = look::ensure(
             game,

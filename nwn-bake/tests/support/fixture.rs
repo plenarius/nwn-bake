@@ -644,10 +644,18 @@ pub fn creature(equipped: &[(u32, &str)]) -> Gff {
     gff(b"UTC ", &[("Appearance_Type", Value::Word(0)), ("Equip_ItemList", Value::List(worn))])
 }
 
+/// A creature blueprint of [`rider_hak`]'s body of parts (appearance.2da row 1), with `fields`.
+pub fn rider(fields: &[(&str, Value)]) -> Gff {
+    let mut all = vec![("Appearance_Type", Value::Word(1)), ("Appearance_Head", Value::Byte(1))];
+    all.extend_from_slice(fields);
+    gff(b"UTC ", &all)
+}
+
 /// A hak of one made-up body of parts, race `x`, listed before the creature kit's: appearance.2da row 1 (`FxFolk`, MODELTYPE
 /// `P`), the racialtypes.2da row naming it, the tables a body of parts reads, and its models: the skeletons `pmx0` and `pmx3`
-/// (mounted), a head, a chest, a neck and a belt, a robe that hides the chest, a cloak and a horse (tailmodel.2da row 1). The
-/// mounted skeleton has a cloak of its own and nothing else, so its head and parts are phenotype 0's, as the game finds them.
+/// (mounted), a head, a chest, a neck and a belt, a robe that hides the chest, a cloak and a horse (tailmodel.2da row 1); and
+/// wingmodel.2da row 1, whose model `fx_wings` is nowhere. The mounted skeleton has a cloak of its own and nothing else, so its head
+/// and parts are phenotype 0's, as the game finds them.
 pub fn rider_hak() -> Vec<(String, ResType, Vec<u8>)> {
     let f = |n: &str, t: ResType, d: &str| (n.to_string(), t, d.as_bytes().to_vec());
     let m = |name: &str| {
@@ -670,6 +678,7 @@ pub fn rider_hak() -> Vec<(String, ResType, Vec<u8>)> {
             "2DA V2.0\n\n   LABEL MODEL TEXTURE HIDEWING HIDETAIL HIDESHOL HIDESHOR ENVMAP\n0  **** 0 0 0 0 0 0 ****\n1  Plain 1 1 0 0 0 0 ****\n",
         ),
         f("tailmodel", ResType::TWODA, "2DA V2.0\n\n   LABEL MODEL ENVMAP\n0  **** **** ****\n1  Horse fx_horse ****\n"),
+        f("wingmodel", ResType::TWODA, "2DA V2.0\n\n   LABEL MODEL ENVMAP\n0  **** **** ****\n1  Wings fx_wings ****\n"),
     ];
     for name in ["pmx0", "pmx3", "pfx0", "pmx0_head001", "pmx0_chest001", "pmx0_chest002", "pmx0_neck001", "pmx0_belt001"] {
         hak.push(m(name));
