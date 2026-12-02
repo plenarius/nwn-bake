@@ -5,6 +5,21 @@ change the library's API. The area manifest has its own version (`docs/area-iso.
 version (`PICTURES_VERSION`), which changes whenever a picture would. Changes not released yet wait in `changelog.d/`, a file
 each, until the release puts them in its section.
 
+## 0.9.0 (2026-12-02)
+
+- **A creature's parts with no model are reported.** `thumb`, `creature`, `describe`, `look` and `scene` write a warning on stderr
+  for each body part, robe, cloak, head, helmet, wings or tail whose model the game does not have for the creature's race,
+  gender and phenotype, with what is drawn instead: a helmet's base item model, or nothing. A mounted rider's parts drawn as
+  phenotype 0's, as the game draws them, are not warned about. Their answers list them as `missing_parts` (slot, field,
+  number, model asked for, model drawn, where it comes from). Before, such a part was left out or replaced without a word. A
+  legacy `Wings` or `Tail` field that the EE field overrides is listed as not read. **`models <file.bic|.utc>`** lists every
+  model a character's parts name, what is drawn for each and which hak, override or the game it comes from
+  ([README](README.md#other-commands)).
+- **Creatures: a worn model's nodes that its skeleton lacks move as the game moves them.** The client binds an animation to a
+  model's nodes by part number, parent by parent, and a node numbered −1 (a name its supermodel lacks) takes the keys of the
+  animation's −1 node under the same parent. A rider's backpack or a robe's extra piece under `torso_g` takes the stock rider
+  `walk`'s `Cloak_g` and rises about half a metre above the shoulders; nwn-bake now draws that.
+
 ## 0.8.0 (2026-12-01)
 
 - **NWN Bake, Characters: the 3D view is lit as the portraits are**, with the renderer's daylight and its softened falloff. It
