@@ -164,6 +164,8 @@ pub(crate) struct Prepared {
     /// The animation it is drawn in.
     pub anim: String,
     pub missing_items: Vec<MissingItem>,
+    /// A creature's or character's parts not drawn as asked ([`crate::creature::parts`]).
+    pub missing_parts: Vec<crate::creature::PartModel>,
 }
 
 /// What `o` is drawn as, a creature's equipped items read from `items`: as the one-object pictures make it
@@ -172,6 +174,7 @@ pub(crate) struct Prepared {
 pub(crate) fn prepare(game: &GameData, o: &Object, items: &Items) -> Result<Prepared> {
     let kind = o.kind()?;
     let read = |p: &PathBuf| -> Result<Gff> { crate::module::read_gff(p).with_context(|| format!("reading {}", p.display())) };
+    let mut missing_parts = Vec::new();
     let (mut preview, missing_items, anim) = match &kind {
         Kind::Placeable(row) => (crate::creature::placeable_preview(game, *row, &[])?, Vec::new(), None),
         Kind::Model(m) => {
@@ -179,10 +182,17 @@ pub(crate) fn prepare(game: &GameData, o: &Object, items: &Items) -> Result<Prep
             (mg_preview::Preview::model(m), Vec::new(), None)
         }
         Kind::Creature(p) => {
-            let (preview, missing) = crate::creature::dressed(game, &read(p)?, items)?;
+            let gff = read(p)?;
+            let (preview, missing) = crate::creature::dressed(game, &gff, items)?;
+            missing_parts = crate::creature::parts::missing_parts(game, &gff, items)?;
             (preview, missing, Some("pause1"))
         }
-        Kind::Character(c) => (mg_preview::creature(game, &c.to_utc(game)?, &|_| None)?, Vec::new(), Some("pause1")),
+        Kind::Character(c) => {
+            let utc = c.to_utc(game)?;
+            missing_parts =
+                crate::creature::parts::models_of(game, &utc, &|_| None).into_iter().filter(crate::creature::PartModel::missing).collect();
+            (mg_preview::creature(game, &utc, &|_| None)?, Vec::new(), Some("pause1"))
+        }
         Kind::Item(p) => (mg_preview::item(game, &read(p)?.root)?, Vec::new(), Some("pause1")),
     };
     for (old, new) in &o.textures {
@@ -195,7 +205,7 @@ pub(crate) fn prepare(game: &GameData, o: &Object, items: &Items) -> Result<Prep
         }
     }
     let anim = o.anim.clone().or_else(|| anim.map(str::to_string)).or_else(|| preview.idle.clone()).unwrap_or_else(|| "default".into());
-    Ok(Prepared { kind, preview, anim, missing_items })
+    Ok(Prepared { kind, preview, anim, missing_items, missing_parts })
 }
 
 /// One model of what an object is drawn as: [`parts`] gives them.
@@ -220,6 +230,8 @@ pub struct Parts {
     pub models: Vec<Part>,
     /// The equipped items a creature blueprint names that were not found.
     pub missing_items: Vec<MissingItem>,
+    /// A creature's or character's parts not drawn as asked ([`crate::creature::PartModel`]).
+    pub missing_parts: Vec<crate::creature::PartModel>,
 }
 
 /// What each of `spec`'s objects is drawn as, in order: the models, their textures and the animation, and the items not found.
@@ -235,6 +247,7 @@ pub fn parts(game: &GameData, spec: &super::Spec, items: &Items) -> Result<Vec<P
             anim: p.anim,
             models: std::iter::once(&p.preview.base).chain(&p.preview.parts).map(part).collect(),
             missing_items: p.missing_items,
+            missing_parts: p.missing_parts,
         });
     }
     Ok(out)

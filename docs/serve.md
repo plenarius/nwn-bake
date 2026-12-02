@@ -52,7 +52,8 @@ Without a GPU or a software adapter, these answer with an error; the placeable a
 - `items` (a folder) and `strict_items` (default false): where the items a `.utc` names by resref are looked up first, as the
   `--items` and `--strict-items` options do (see below).
 - The answer is the look (`nwn_bake::look::Look`): `anim`, `t`, `base` and `parts`, each part with its `id`, model, attachment,
-  scale, textures, colours and whether it is animated, and `missing_items`.
+  scale, textures, colours and whether it is animated, `missing_items`, and `models`: every model its parts name, what is drawn
+  for each and where it comes from, as the `models` command lists them ([README](../README.md#other-commands)).
 
 **Equipped items.** A `.bic` carries the items it wears; a `.utc` names them by resref. Each is looked up in the request's
 `items` folder first (`<resref>.uti`, or nwn_gff's `<resref>.uti.json`, in it or its subfolders), then in the user folder's
@@ -69,8 +70,9 @@ request instead (`{"error": "equipped items not found: nw_ashsw001 (lefthand)"}`
 {"in": "/path/to/creature.utc", "thumb": "/path/to/out.png", "size": 256, "anim": "pause1", "t": 0, "yaw": 60}
 ```
 
-Answers `{"ok": true, "missing": [models not found], "missing_items": [...]}`; a model the game has that does not read is listed
-as `name: why`, and `missing_items` is as for a look. `items` and `strict_items` are as for a look. `size` is the side in pixels
+Answers `{"ok": true, "missing": [models not found], "missing_items": [...], "missing_parts": [...]}`; a model the game has that
+does not read is listed as `name: why`, `missing_items` is as for a look, and `missing_parts` the parts not drawn as asked, as a
+look's `models` gives them. `items` and `strict_items` are as for a look. `size` is the side in pixels
 (default 256), `yaw` the turn in degrees (default 60).
 
 **A picture of an item on its own:** as a creature's, with `"item": true` and `in` a `.uti`. `size` is the width, `height` the

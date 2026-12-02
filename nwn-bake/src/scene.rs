@@ -83,6 +83,9 @@ pub struct ObjectReport {
     pub missing_models: Vec<String>,
     /// The equipped items a creature blueprint names that were not found (drawn without).
     pub missing_items: Vec<MissingItem>,
+    /// A creature's or character's parts whose model the game does not have, each with what was drawn instead
+    /// ([`crate::creature::PartModel`]).
+    pub missing_parts: Vec<crate::creature::PartModel>,
 }
 
 /// What [`render`] drew.
@@ -234,6 +237,7 @@ pub fn draw(game: &GameData, gpu: &Gpu, spec: &Spec, items: &Items) -> Result<(D
             bounds: [a.to_array(), b.to_array()],
             missing_models: loader.missing(&composed.missing),
             missing_items: made.missing_items,
+            missing_parts: made.missing_parts,
         });
         placed.push((composed, made.anim, o.t, m, made.kind));
     }

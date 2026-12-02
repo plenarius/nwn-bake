@@ -74,6 +74,10 @@ pub struct Look {
     /// The equipped items its blueprint names that were not found ([`crate::items::equipped`]): it is drawn without them.
     #[serde(default)]
     pub missing_items: Vec<crate::items::MissingItem>,
+    /// Every model its parts name, what is drawn for each (the model, a fallback, or nothing) and where it comes from
+    /// ([`crate::creature::parts`]).
+    #[serde(default)]
+    pub models: Vec<crate::creature::PartModel>,
 }
 
 fn spec_of(p: &mg_preview::Part) -> PartSpec {
@@ -132,6 +136,7 @@ pub fn describe(game: &GameData, gff_bytes: &[u8], items: &crate::items::Items, 
         base: LookPart { id: chunk_id(&base_spec, anim, t, None), colors: preview.base.colors, spec: base_spec.clone() },
         parts: preview.parts.iter().map(part).collect(),
         missing_items,
+        models: crate::creature::parts::of_gff(game, &gff, items)?,
     })
 }
 

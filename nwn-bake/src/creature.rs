@@ -21,6 +21,10 @@ use serde_json::json;
 use crate::items::{Items, MissingItem};
 use crate::sync::Recover;
 
+pub mod parts;
+
+pub use parts::PartModel;
+
 /// The device [`gpu`] gives, for callers that keep one.
 pub use mg_render::Gpu;
 
@@ -155,6 +159,8 @@ pub struct Thumbnail {
     pub missing_models: Vec<String>,
     /// The equipped items its blueprint names that `items` did not find (drawn without).
     pub missing_items: Vec<MissingItem>,
+    /// Its parts whose model the game does not have, each with what was drawn instead: a fallback, or nothing ([`parts`]).
+    pub missing_parts: Vec<PartModel>,
 }
 
 /// The creature `gff` (a .utc or .bic) as Moonglow composes it, its equipped items read from `items`, and the items not found.
@@ -182,6 +188,7 @@ pub fn thumbnail(
 ) -> Result<Thumbnail> {
     let gff = Gff::read(gff_bytes)?;
     let (preview, missing_items) = dressed(game, &gff, items)?;
+    let missing_parts = parts::missing_parts(game, &gff, items)?;
     let (missing_models, _) = thumbnail_of(
         game,
         gpu,
@@ -196,7 +203,7 @@ pub fn thumbnail(
         "the creature has no base model",
         "the creature has nothing to draw",
     )?;
-    Ok(Thumbnail { missing_models, missing_items })
+    Ok(Thumbnail { missing_models, missing_items, missing_parts })
 }
 
 /// A picture of the item in `gff_bytes` (a .uti: a weapon with the three parts of its ModelPart1-3, a helmet, a shield...), on its own, framed by its bounds:
@@ -473,6 +480,8 @@ pub struct Baked {
     pub missing_models: Vec<String>,
     /// The equipped items its blueprint names that were not found (it is drawn without them).
     pub missing_items: Vec<MissingItem>,
+    /// Its parts whose model the game does not have, each with what was drawn instead: a fallback, or nothing ([`parts`]).
+    pub missing_parts: Vec<PartModel>,
 }
 
 /// Bakes the creature in `gff_bytes` (a .bic or .utc) into `out` (`scene.json`, `tex/`), in animation `anim` at `t` seconds, a
@@ -494,6 +503,7 @@ pub fn bake_creature(game: &GameData, gpu: &Gpu, gff_bytes: &[u8], items: &Items
     let about = json!({ "name": name, "race": race, "level": level });
     let mut baked = bake_scene(game, gpu, &preview, out, anim, t, about, "the creature has no base model")?;
     baked.missing_items = missing_items;
+    baked.missing_parts = parts::missing_parts(game, &gff, items)?;
     Ok(baked)
 }
 
@@ -715,6 +725,7 @@ fn bake_scene(
         textures: tex_files.len(),
         missing_models: loader.missing(&composed.missing),
         missing_items: Vec::new(),
+        missing_parts: Vec::new(),
     })
 }
 
