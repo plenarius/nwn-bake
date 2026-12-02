@@ -358,7 +358,7 @@ fn thumbnail_of(
         18f32.to_radians(),
     );
     let scene = mg_render::Scene {
-        instances: composed.instances(Some(anim), t, Mat4::IDENTITY),
+        instances: crate::binding::instances(&composed, preview, &load, anim, t, Mat4::IDENTITY),
         area: mg_render::AreaLight::default(),
         background: [0.10, 0.11, 0.14],
         particles: if particles { particles_now(&composed, anim, t, &camera, Mat4::IDENTITY).unwrap_or_default() } else { Vec::new() },
@@ -544,7 +544,7 @@ fn bake_scene(
     let composed = mg_preview::compose::Composed::new(gpu, preview, &load).context(no_model)?;
     let mut tex_files: HashMap<String, Option<(String, bool)>> = HashMap::new();
     let mut meshes = Vec::new();
-    for inst in composed.instances(Some(anim), t, Mat4::IDENTITY) {
+    for inst in crate::binding::instances(&composed, preview, &load, anim, t, Mat4::IDENTITY) {
         let gm = &inst.model;
         let pose: &Vec<Mat4> = inst.pose.as_deref().unwrap_or(&gm.rest);
         for (j, gmesh) in gm.meshes.iter().enumerate() {
@@ -675,7 +675,7 @@ fn bake_scene(
     // The particle emitters of every piece (a weapon's flames, a brazier's fire), for the viewer to run; their textures are written as
     // the meshes' are, keeping the alpha (a particle's shape).
     let mut emitters = Vec::new();
-    for inst in composed.instances(Some(anim), t, Mat4::IDENTITY) {
+    for inst in crate::binding::instances(&composed, preview, &load, anim, t, Mat4::IDENTITY) {
         let gm = &inst.model;
         if !crate::emitters::has_emitters(&gm.model) {
             continue;

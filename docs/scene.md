@@ -167,6 +167,12 @@ The object's `anim` and `t` pose it, as a creature's (`pause1`); the horse moves
 mounted cloaks (`pmh3_cloak_001` and the like) are empty models, so a rider wears no cloak without a hak that has them: give the
 user folder with the haks (`--user`).
 
+A robe or a cloak is posed as the game poses it, which is not always where its model puts it. The game moves a worn model's nodes by
+their part numbers, parent by parent, and a node whose name the model's supermodel lacks (numbered −1) takes the keys of the
+animation's −1 node under the same parent: a backpack's meshes under `torso_g` take a rider's `Cloak_g` in `walk` and rise above
+the shoulders. The game keeps such a node where the last animation that keyed it left it; a picture shows one animation, so it
+shows the node where that animation puts it (in `walk`, risen; in `pause1` and `run`, which don't key it, in place).
+
 ## Equipped items
 
 A creature blueprint names the items it wears by resref. They are looked up as for `thumb`: in the folder `--items` names first

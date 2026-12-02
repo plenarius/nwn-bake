@@ -235,7 +235,8 @@ pub fn draw(game: &GameData, gpu: &Gpu, spec: &Spec, items: &Items) -> Result<(D
             missing_models: loader.missing(&composed.missing),
             missing_items: made.missing_items,
         });
-        placed.push((composed, made.anim, o.t, m, made.kind));
+        let rebinding = crate::binding::Rebinding::new(&made.preview, &load);
+        placed.push((composed, rebinding, made.anim, o.t, m, made.kind));
     }
     let lines = picture::lines(&spec.lines, &spec.axes);
     frame.extend(lines.iter().flat_map(|l| [l.from, l.to]));
@@ -252,10 +253,12 @@ pub fn draw(game: &GameData, gpu: &Gpu, spec: &Spec, items: &Items) -> Result<(D
     for (f, view) in (0u32..).zip(&views) {
         let mut instances = Vec::new();
         let mut particles = Vec::new();
-        for (composed, anim, t, m, kind) in &placed {
+        for (composed, rebinding, anim, t, m, kind) in &placed {
             let ground = spec.shadows && matches!(kind, Kind::Placeable(_) | Kind::Model(_));
             let t = *t + time(f);
-            instances.extend(composed.instances(Some(anim), t, *m).into_iter().map(|mut inst| {
+            let mut posed = composed.instances(Some(anim), t, *m);
+            rebinding.apply(&mut posed, anim, t);
+            instances.extend(posed.into_iter().map(|mut inst| {
                 inst.receives_shadows = ground;
                 inst
             }));

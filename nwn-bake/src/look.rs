@@ -167,7 +167,7 @@ pub fn bake_part(game: &GameData, gpu: &mg_render::Gpu, base: &PartSpec, anim: &
         Model::read(&d).ok().map(Arc::new)
     };
     let composed = mg_preview::compose::Composed::new(gpu, &preview, &load).context("the creature has no base model")?;
-    let instances = composed.instances(Some(anim), t, Mat4::IDENTITY);
+    let instances = crate::binding::instances(&composed, &preview, &load, anim, t, Mat4::IDENTITY);
     let inst = instances.get(usize::from(part.is_some())).context("that part has no model")?;
     let gm = &inst.model;
     let pose: &Vec<Mat4> = inst.pose.as_deref().unwrap_or(&gm.rest);
