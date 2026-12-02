@@ -24,6 +24,8 @@
 
 pub mod area;
 pub mod area3d;
+#[cfg(feature = "creature")]
+mod binding;
 pub mod compare;
 pub mod control;
 #[cfg(feature = "creature")]
