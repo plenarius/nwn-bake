@@ -132,7 +132,7 @@ if [[ -z "${CHECK_NESTED:-}" ]]; then
     step "trufflehog (the tree, then every commit)"
     if have trufflehog; then
         run "trufflehog (tree)" trufflehog filesystem --no-update --fail --results=verified,unknown . \
-            --exclude-paths=<(printf '%s\n' '^target/' '/target/' '^\.git/')
+            --exclude-paths=<(printf '%s\n' '^target/' '/target/' '^\.git/' '(^|/)node_modules/')
         # The repository's top: trufflehog clones it, so a folder inside it will not do.
         run "trufflehog (history)" trufflehog git --no-update --fail --results=verified,unknown "file://$(git rev-parse --show-toplevel)"
     fi
