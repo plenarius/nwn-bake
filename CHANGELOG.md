@@ -5,6 +5,12 @@ change the library's API. The area manifest has its own version (`docs/area-iso.
 version (`PICTURES_VERSION`), which changes whenever a picture would. Changes not released yet wait in `changelog.d/`, a file
 each, until the release puts them in its section.
 
+## 0.9.1 (2026-12-07)
+
+- **`scripts/check.sh`'s secret scan skips installed packages** (`node_modules/`): their strings aren't ours and trufflehog
+  can't verify them, so a checkout with the MCP server's dependencies installed failed the scan.
+- **serde_json 1.0.157**, past the advisories RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+
 ## 0.9.0 (2026-12-02)
 
 - **A creature's parts with no model are reported.** `thumb`, `creature`, `describe`, `look` and `scene` write a warning on stderr
