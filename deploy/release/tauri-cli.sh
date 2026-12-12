@@ -24,7 +24,8 @@ if command -v sha256sum >/dev/null; then got=$(sha256sum "$work/$asset"); else g
 [ "${got%% *}" = "$sum" ] || { echo "tauri-cli: $asset's checksum is ${got%% *}, not $sum" >&2; exit 1; }
 case "$asset" in
     *.tgz) tar -xzf "$work/$asset" -C "$work" ;;
-    *) unzip -q "$work/$asset" -d "$work" ;;
+    # (Some Windows runner images have no unzip; they all have 7-Zip.)
+    *) if command -v unzip >/dev/null; then unzip -q "$work/$asset" -d "$work"; else 7z x -y -o"$work" "$work/$asset" >/dev/null; fi ;;
 esac
 for f in cargo-tauri cargo-tauri.exe; do [ -f "$work/$f" ] && install -m 755 "$work/$f" "$bin/$f"; done
 cargo tauri --version
