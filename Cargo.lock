@@ -3106,7 +3106,7 @@ dependencies = [
 
 [[package]]
 name = "nwn-bake"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "anyhow",
  "glam",
@@ -3135,7 +3135,7 @@ dependencies = [
 
 [[package]]
 name = "nwn-bake-app"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "anyhow",
  "mg-core",
@@ -3155,7 +3155,7 @@ dependencies = [
 
 [[package]]
 name = "nwn-bake-cli"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "anyhow",
  "clap",
