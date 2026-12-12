@@ -5,6 +5,12 @@ change the library's API. The area manifest has its own version (`docs/area-iso.
 version (`PICTURES_VERSION`), which changes whenever a picture would. Changes not released yet wait in `changelog.d/`, a file
 each, until the release puts them in its section.
 
+## 0.9.2 (2026-12-12)
+
+- **`STYLE.md`: the area editor's starter normal maps may be made from the game's pictures** (#60). They hold directions only,
+  none of the pictures' colours, and live only in the area editor's `src/starter_normals/`. No code changes; the binaries are as
+  in 0.9.1 apart from the version.
+
 ## 0.9.1 (2026-12-07)
 
 - **`scripts/check.sh`'s secret scan skips installed packages** (`node_modules/`): their strings aren't ours and trufflehog
