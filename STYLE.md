@@ -253,6 +253,12 @@ license. The one exception for data is layout data measured from how the game be
 the game has no file to read it from: the area editor's path node layouts, coordinates measured on a real game install and marked
 `CC0-1.0` in that repository's `REUSE.toml`.
 
+Normal maps worked out from the game's pictures are allowed in one place: the area editor's starter normal maps
+(`src/starter_normals/` in [github.com/plenarius/nwn-landscaper](https://github.com/plenarius/nwn-landscaper)). The game has no
+normal maps for its ground, so our own script (`scripts/starter-normals.py`) works one out from each of a few stock ground
+pictures once, from the shapes of their stones and joints, and they are tuned by eye in the game and shipped. They hold directions
+only, none of the pictures' colours; the pictures themselves stay out.
+
 The one exception for pictures: nwn-bake's handbook shows its screens on the game's own Chapter 1 (`docs/assets/app/`), as
 screenshots, never as the game's files. `REUSE.toml` marks them as showing the game's content, which is not ours to license
 (`LicenseRef-Game-Screenshots`).
