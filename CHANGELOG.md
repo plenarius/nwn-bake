@@ -5,6 +5,14 @@ change the library's API. The area manifest has its own version (`docs/area-iso.
 version (`PICTURES_VERSION`), which changes whenever a picture would. Changes not released yet wait in `changelog.d/`, a file
 each, until the release puts them in its section.
 
+## 0.10.0 (2026-12-21)
+
+- **A placeable's picture takes textures and materials given as bytes**, not only names the game has: `serve`'s placeable
+  `thumb` takes `files` (file name to base64 bytes) and `placeable-thumb` takes `--file PATH`, so a page can show an emblem
+  before it is in any hak. **Texture swaps on a placeable's picture now follow the game:** a bitmap with a material of its own
+  name changes only when swapped to a material (a plain texture there is ignored, as in game), and a swap to a material draws
+  that material whole, without the old one's normal and specular maps (#63, [serve](docs/serve.md)).
+
 ## 0.9.2 (2026-12-12)
 
 - **`STYLE.md`: the area editor's starter normal maps may be made from the game's pictures** (#60). They hold directions only,
