@@ -446,6 +446,9 @@ enum Cmd {
         /// A texture replaced by another; any number of times
         #[arg(long = "tex", value_name = "OLD=NEW", value_parser = parse_tex)]
         tex: Vec<(String, String)>,
+        /// A texture or material file (.dds, .tga, .txi, .mtr) used over the game's, by its file name; any number of times
+        #[arg(long = "file", value_name = "PATH")]
+        files: Vec<PathBuf>,
         #[command(flatten)]
         game: CharGame,
     },
@@ -957,10 +960,21 @@ fn run(command: Cmd) -> Result<i32> {
             }
         }
         #[cfg(feature = "creature")]
-        Cmd::PlaceableThumb { row, out, width, height, yaw, tex, game } => {
-            let game = open_game(&game)?;
-            let (missing, particles) =
-                nwn_bake::creature::placeable_thumbnail(&game, &gpu()?, row, &tex, &out, width, height.unwrap_or(width), yaw)?;
+        Cmd::PlaceableThumb { row, out, width, height, yaw, tex, files, game } => {
+            let supplied = nwn_bake::creature::Supplied::new(
+                files
+                    .iter()
+                    .map(|p| {
+                        let name = p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                        read(p).map(|b| (name, b))
+                    })
+                    .collect::<Result<Vec<_>>>()?,
+            )?;
+            let mut game = open_game(&game)?;
+            let gpu = gpu()?;
+            let (missing, particles) = supplied.over(&mut game.data, |game| {
+                nwn_bake::creature::placeable_thumbnail(game, &gpu, row, &tex, &out, width, height.unwrap_or(width), yaw)
+            })?;
             if particles {
                 note!("with particles");
             }
@@ -1115,6 +1129,10 @@ struct Req {
     placeable: Option<u32>,
     #[serde(default)]
     textures: Vec<(String, String)>,
+    /// With `placeable` and `thumb`: texture and material files used over the game's, by file name (`em_abc.dds`), each file's bytes in
+    /// base64: an emblem not in the haks yet.
+    #[serde(default)]
+    files: std::collections::BTreeMap<String, String>,
     /// On its own: the textures of placeables.2da row `textures_of`'s model, `{"model": .., "textures": [..]}`.
     textures_of: Option<usize>,
     /// On its own: every placeables.2da row with a model, described, written to this file as JSON (`{"ok": true, "rows": n}`).
@@ -1227,6 +1245,7 @@ impl Baker {
                 "unknown request: give `in`, `textures_of`, `placeables_index`, `scene`, `area_iso`, `area_iso_key`, `area_3d`, `module_info` or `site`"
             );
         }
+        anyhow::ensure!(r.files.is_empty() || (r.placeable.is_some() && r.thumb.is_some()), "`files` goes with `placeable` and `thumb`");
         #[cfg(feature = "creature")]
         if let Some(spec) = &r.scene {
             spec.check()?;
@@ -1256,7 +1275,7 @@ impl Baker {
     #[cfg(feature = "creature")]
     fn answer_gpu(&mut self, r: &Req) -> Result<String> {
         self.open_gpu();
-        let game = match self.game.as_ref() {
+        let game = match self.game.as_mut() {
             Some(Ok(g)) => g,
             Some(Err(e)) => bail!("{e}"),
             None => unreachable!("opened by answer"),
@@ -1276,16 +1295,30 @@ impl Baker {
         }
         if let (Some(out_png), Some(row)) = (&r.thumb, r.placeable) {
             let size = r.size.unwrap_or(256);
-            let (missing, particles) = nwn_bake::creature::placeable_thumbnail(
-                game,
-                gpu,
-                row,
-                &r.textures,
-                Path::new(out_png),
-                size,
-                r.height.unwrap_or(size),
-                r.yaw.unwrap_or(0.0),
+            let supplied = nwn_bake::creature::Supplied::new(
+                r.files
+                    .iter()
+                    .map(|(name, b64)| {
+                        use base64::Engine as _;
+                        let bytes = base64::engine::general_purpose::STANDARD
+                            .decode(b64.trim())
+                            .with_context(|| format!("files: {name} is not base64"))?;
+                        Ok((name.clone(), bytes))
+                    })
+                    .collect::<Result<Vec<_>>>()?,
             )?;
+            let (missing, particles) = supplied.over(&mut game.data, |game| {
+                nwn_bake::creature::placeable_thumbnail(
+                    game,
+                    gpu,
+                    row,
+                    &r.textures,
+                    Path::new(out_png),
+                    size,
+                    r.height.unwrap_or(size),
+                    r.yaw.unwrap_or(0.0),
+                )
+            })?;
             return Ok(serde_json::json!({ "ok": true, "missing": missing, "particles": particles }).to_string());
         }
         if let Some(out_png) = &r.thumb {

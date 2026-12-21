@@ -3158,6 +3158,7 @@ name = "nwn-bake-cli"
 version = "0.9.2"
 dependencies = [
  "anyhow",
+ "base64 0.23.1",
  "clap",
  "jsonschema",
  "mg-core",

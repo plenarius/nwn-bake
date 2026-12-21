@@ -20,6 +20,8 @@ doc = false
 [dependencies]
 nwn-bake = { path = "../nwn-bake", features = ["webp"] }
 anyhow = { workspace = true }
+# A request's files (`serve`'s `files`), given in base64.
+base64 = { workspace = true }
 # The command line: --help and --version, a usage text per command, and errors (exit code 2) for misuse before the game is opened.
 # Without colour (and the crates it needs).
 clap = { version = "4.6", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions", "derive"] }
