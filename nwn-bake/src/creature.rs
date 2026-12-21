@@ -37,17 +37,30 @@ fn software_only() -> bool {
 pub(crate) struct Loader<'a> {
     game: &'a GameData,
     broken: std::sync::Mutex<HashMap<String, String>>,
+    /// Material swaps (old bitmap, new material), made on the meshes themselves ([`material_swaps`]).
+    materials: HashMap<String, String>,
 }
 
 impl<'a> Loader<'a> {
     pub(crate) fn new(game: &'a GameData) -> Loader<'a> {
-        Loader { game, broken: Default::default() }
+        Loader { game, broken: Default::default(), materials: HashMap::new() }
     }
 
     pub(crate) fn load(&self, name: &str) -> Option<Arc<Model>> {
         let d = self.game.resman.get_named(name, mg_core::ResType::MDL).ok()?;
         match Model::read(&d) {
-            Ok(m) => Some(Arc::new(m)),
+            Ok(mut m) => {
+                if !self.materials.is_empty() {
+                    for node in &mut m.nodes {
+                        if let mg_mdl::NodeKind::Mesh(mesh) = &mut node.kind
+                            && let Some(new) = mesh.textures[0].as_deref().and_then(|b| self.materials.get(&b.to_ascii_lowercase()))
+                        {
+                            mesh.textures[0] = Some(new.clone());
+                        }
+                    }
+                }
+                Some(Arc::new(m))
+            }
             Err(e) => {
                 self.broken.locked().insert(name.to_ascii_lowercase(), format!("{e:#}"));
                 None
@@ -192,6 +205,7 @@ pub fn thumbnail(
     let (missing_models, _) = thumbnail_of(
         game,
         gpu,
+        Loader::new(game),
         &preview,
         out,
         size,
@@ -223,6 +237,7 @@ pub fn item_thumbnail(
     Ok(thumbnail_of(
         game,
         gpu,
+        Loader::new(game),
         &preview,
         out,
         size,
@@ -255,9 +270,12 @@ pub fn placeable_thumbnail(
 ) -> Result<(Vec<String>, bool)> {
     let preview = placeable_preview(game, row, textures)?;
     let idle = preview.idle.clone().unwrap_or_else(|| "default".into());
+    let mut loader = Loader::new(game);
+    loader.materials = material_swaps(game, &preview.base.textures);
     let (missing, quads) = thumbnail_of(
         game,
         gpu,
+        loader,
         &preview,
         out,
         size,
@@ -278,11 +296,71 @@ pub fn placeable_preview(game: &GameData, row: u32, textures: &[(String, String)
     utp.set("Appearance", mg_gff::Value::Dword(row));
     let mut preview = mg_preview::placeable(game, &utp).with_context(|| format!("placeables.2da row {row}"))?;
     for (old, new) in textures {
-        if !old.trim().is_empty() && !new.trim().is_empty() {
-            preview.base.textures.insert(old.trim().to_ascii_lowercase(), new.trim().to_ascii_lowercase());
+        let (old, new) = (old.trim().to_ascii_lowercase(), new.trim().to_ascii_lowercase());
+        // (The game draws a bitmap with a material of its name through that material, and swaps only the material: a plain
+        // texture in its place changes nothing, seen in game on plc_q01's `plc_flag01`.)
+        let material = |n: &str| crate::texture::material(game, n).is_some();
+        if !old.is_empty() && !new.is_empty() && (!material(&old) || material(&new)) {
+            preview.base.textures.insert(old, new);
         }
     }
     Ok(preview)
+}
+
+/// The swaps among `textures` (old name, new name) that name a material: the game then draws the face with the new material whole
+/// (its texture, maps and values), not the old bitmap's material with another texture, so the mesh is given the new name as its
+/// bitmap (`mg_render` looks a bitmap's material up by its name). Plain swaps stay renames.
+fn material_swaps(game: &GameData, textures: &std::collections::BTreeMap<String, String>) -> HashMap<String, String> {
+    textures.iter().filter(|(_, new)| crate::texture::material(game, new).is_some()).map(|(o, n)| (o.clone(), n.clone())).collect()
+}
+
+/// Files given with a request rather than read from the game: textures (`.dds`, `.tga`, `.txi`) and materials (`.mtr`) that are in
+/// no hak yet, such as an emblem waiting for approval. By file name (`em_abc.dds`); over every copy the game has.
+#[derive(Debug, Default)]
+pub struct Supplied(Vec<(mg_resman::ResKey, Vec<u8>)>);
+
+impl Supplied {
+    /// The kinds of file taken.
+    pub const KINDS: [&str; 4] = ["dds", "tga", "txi", "mtr"];
+
+    /// Files by name (`name.ext`, the name at most 16 characters) and bytes; an error names the first that is not one.
+    pub fn new(files: impl IntoIterator<Item = (String, Vec<u8>)>) -> Result<Supplied> {
+        let mut out = Vec::new();
+        for (name, bytes) in files {
+            let kind = name.rsplit_once('.').map_or_else(String::new, |(_, e)| e.to_ascii_lowercase());
+            anyhow::ensure!(Self::KINDS.contains(&kind.as_str()), "{name}: a file given must be one of {:?}", Self::KINDS);
+            let key = mg_resman::ResKey::from_filename(&name.to_ascii_lowercase())
+                .with_context(|| format!("{name}: not a resource name (at most 16 characters before the extension)"))?;
+            out.push((key, bytes));
+        }
+        Ok(Supplied(out))
+    }
+
+    /// No file given.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Runs `f` with these files over the game's, then takes them away again (also when `f` fails or panics).
+    pub fn over<T>(self, game: &mut GameData, f: impl FnOnce(&GameData) -> T) -> T {
+        const LABEL: &str = "supplied";
+        if self.is_empty() {
+            return f(game);
+        }
+        let mut mem = mg_resman::MemContainer::new();
+        for (key, bytes) in self.0 {
+            mem.insert(key, bytes);
+        }
+        game.resman.add(mg_resman::priority::TEMP, LABEL, mg_resman::LayerClass::Directory, mem);
+        struct Off<'a>(&'a mut GameData);
+        impl Drop for Off<'_> {
+            fn drop(&mut self) {
+                self.0.resman.remove(LABEL);
+            }
+        }
+        let off = Off(game);
+        f(off.0)
+    }
 }
 
 /// How long a picture's particles run before it is taken (seconds, in steps of PARTICLES_STEP): long enough for the slowest emitters the area
@@ -326,6 +404,7 @@ pub(crate) fn particle_bounds(batches: &[mg_render::particles::ParticleBatch]) -
 fn thumbnail_of(
     game: &GameData,
     gpu: &Gpu,
+    loader: Loader<'_>,
     preview: &mg_preview::Preview,
     out: &Path,
     size: u32,
@@ -337,7 +416,6 @@ fn thumbnail_of(
     no_base: &str,
     nothing: &str,
 ) -> Result<(Vec<String>, usize)> {
-    let loader = Loader::new(game);
     let load = |n: &str| loader.load(n);
     let composed = mg_preview::compose::Composed::new(gpu, preview, &load).context(no_base.to_string())?;
     // Framed by the meshes and, where they are drawn, the particles once under way (seen from the picture's side, so the quads face about the

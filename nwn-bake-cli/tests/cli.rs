@@ -192,6 +192,8 @@ fn serve_starts_without_a_user_folder() {
         writeln!(stdin, "{}", serde_json::json!({ "scene": { "objects": [{ "placeable": 0, "model": "fx_box" }] }, "out": "x.png" }))
             .unwrap();
         writeln!(stdin, "{}", serde_json::json!({ "scene": { "objects": [{ "placeable": 0 }] } })).unwrap();
+        // Files given go with a placeable's picture only.
+        writeln!(stdin, "{}", serde_json::json!({ "in": "x.utc", "thumb": "x.png", "files": { "em_a.dds": "" } })).unwrap();
     }
     drop(child.stdin.take());
     let o = child.wait_with_output().unwrap();
@@ -204,6 +206,7 @@ fn serve_starts_without_a_user_folder() {
     assert!(answers[4]["error"].as_str().unwrap().starts_with("unknown request"), "{}", answers[4]);
     assert!(answers[5]["error"].as_str().unwrap().contains("not placeable and model"), "{}", answers[5]);
     assert!(answers[6]["error"].as_str().unwrap().contains("needs `out`"), "{}", answers[6]);
+    assert!(answers[7]["error"].as_str().unwrap().contains("`files` goes with `placeable` and `thumb`"), "{}", answers[7]);
     let _ = std::fs::remove_dir_all(&f.base);
 }
 

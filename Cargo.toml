@@ -60,6 +60,7 @@ uninlined_format_args = "warn"
 # Used by both crates (STYLE.md: declared once). png stays at 0.17 while Moonglow's mg-image uses 0.18, so both are built; moving
 # to 0.18 changes the code that writes the pictures, which is a change of its own.
 anyhow = "1"
+base64 = "0.23"
 jsonschema = { version = "0.61", default-features = false }
 png = "0.17"
 serde = { version = "1.0.229", features = ["derive"] }

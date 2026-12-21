@@ -328,7 +328,7 @@ the WASI build's entry point and has not been run yet.
 | `part <spec.json> <out>` | One part's meshes, as `look` writes them (the spec: below) |
 | `thumb <file.utc> <out.png> [size [yaw]] [--items dir]` | A picture of a creature |
 | `item-thumb <file.uti> <out.png> [width [height [yaw]]]` | A picture of an item |
-| `placeable-thumb <row> <out.png> [width [height [yaw]]] [--tex old=new ...]` | A picture of a `placeables.2da` row |
+| `placeable-thumb <row> <out.png> [width [height [yaw]]] [--tex old=new ...] [--file path ...]` | A picture of a `placeables.2da` row |
 | `placeables <out.json>` | Every `placeables.2da` row with a model: origin, size and bounds, its walkmesh's footprint, particles (an emitter that draws as it stands), light, textures |
 | `textures <row>` | The textures a placeable's model draws with |
 | `kind <texture> <0\|1>`, `plt <texture> <out.png>`, `plain <texture> <out.png>`, `palettes <out-dir>` | Textures and PLT palettes as PNG |

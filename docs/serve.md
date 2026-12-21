@@ -84,8 +84,21 @@ height (default `size`), `yaw` default 0.
 {"placeable": 42, "thumb": "/path/to/out.png", "size": 256, "height": 256, "yaw": 0, "textures": [["old", "new"]]}
 ```
 
-`placeable` is a row of `placeables.2da`; `textures` replaces textures by name, as `ReplaceObjectTexture` does. Answers
-`{"ok": true, "missing": [...], "particles": true|false}`.
+`placeable` is a row of `placeables.2da`; `textures` replaces textures by name, as `ReplaceObjectTexture` does. As in the game, a
+face whose bitmap has a material (`.mtr`) of the same name changes only when swapped to a material, and a swap to a material draws
+that material whole (its texture, maps and values). Answers `{"ok": true, "missing": [...], "particles": true|false}`.
+
+`files` gives textures and materials the game does not have yet (an emblem waiting for approval), by file name, each file's
+bytes in base64; they are used over the game's for this request only:
+
+```json
+{"placeable": 122, "thumb": "/path/to/out.png", "yaw": -90, "textures": [["plc_flag01", "em_0123456789abm"]],
+ "files": {"em_0123456789abc.dds": "RERTIHwAAAAH...", "em_0123456789abm.mtr": "dGV4dHVyZTAgZW1fMDEyMzQ1Njc4OWFiYwo="}}
+```
+
+A file is a `.dds`, `.tga`, `.txi` or `.mtr` whose name is at most 16 characters; anything else is an error. Send an emblem as the
+game gets it: a DDS (DXT1, mipmaps, rows bottom first) and a one-line `.mtr` naming it (`texture0 <dds name>`), and swap to the
+`.mtr`'s name, which works on every face.
 
 **Several objects in one picture:**
 
