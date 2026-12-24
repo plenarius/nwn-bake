@@ -118,6 +118,11 @@ impl Blend {
         })
     }
 
+    /// Whether it blends several textures, not one alone.
+    pub fn mixes(&self) -> bool {
+        !self.maps.is_empty()
+    }
+
     /// The images it draws from: the paints', then the score maps.
     pub fn images(&self) -> impl Iterator<Item = &Arc<Mipped>> {
         self.paints.iter().map(|p| &p.image).chain(&self.maps)
@@ -134,7 +139,7 @@ impl Blend {
     pub fn colour(&self, p: [f32; 3], n: [f32; 3], pixel: f32) -> [f32; 3] {
         let sides = sides(n);
         if self.maps.is_empty() {
-            return self.paints[0].colour(p, sides, pixel).0;
+            return self.paints[0].colour(p, sides, pixel, false).0;
         }
         let uv = [0, 1].map(|k| (p[k] - self.tile[k]) / TILE * ((self.map_n - 1.0) / self.map_n) + 0.5 / self.map_n);
         let mut score = [-10.0f32; 8];
@@ -158,7 +163,7 @@ impl Blend {
         let near = (0..self.paints.len()).filter(|&k| drawn(k)).count();
         let mut parts: Vec<([f32; 3], f32)> = Vec::with_capacity(near);
         for (k, paint) in self.paints.iter().enumerate().filter(|&(k, _)| drawn(k)) {
-            let (c, y) = paint.colour(p, sides, pixel);
+            let (c, y) = paint.colour(p, sides, pixel, near > 1);
             let mut t = score[k];
             if !self.soft && self.lum > 0.0 && near > 1 {
                 let other = if k == first { second.map_or(0.0, |s| self.paints[s].mean) } else { self.paints[first].mean };
@@ -176,7 +181,7 @@ impl Blend {
             }
         }
         // (Soft scores all under 0: the heaviest texture.)
-        if total > 0.0 { sum.map(|c| c / total) } else { self.paints[first].colour(p, sides, pixel).0 }
+        if total > 0.0 { sum.map(|c| c / total) } else { self.paints[first].colour(p, sides, pixel, false).0 }
     }
 }
 
@@ -194,8 +199,8 @@ fn brightness(c: [f32; 3]) -> f32 {
 }
 
 impl Paint {
-    /// Its colour at `p`, and its brightness there two mip levels blurrier.
-    fn colour(&self, p: [f32; 3], sides: [f32; 3], pixel: f32) -> ([f32; 3], f32) {
+    /// Its colour at `p`, and its brightness there two mip levels blurrier (0 unless `bright`).
+    fn colour(&self, p: [f32; 3], sides: [f32; 3], pixel: f32, bright: bool) -> ([f32; 3], f32) {
         let base = &self.image.levels[0];
         let lod = (base.width.max(base.height) as f32 * pixel / self.metres).max(1e-6).log2().max(0.0);
         let q = p.map(|c| c / self.metres);
@@ -206,7 +211,7 @@ impl Paint {
             for i in 0..3 {
                 out[i] += c[i] * sides[k];
             }
-            if k == main {
+            if bright && k == main {
                 y = brightness(self.varied(uv, lod + 2.0));
             }
         }

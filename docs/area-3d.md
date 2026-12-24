@@ -236,6 +236,11 @@ alpha only when the image has see-through texels). The file is named by the firs
 - a texture that did not change keeps its name from one bake to the next (the same image and options give the same bytes), so a
   browser caches it for good.
 
+Ground made with the [Landscaper](https://github.com/plenarius/nwn-landscaper) blends several textures by score maps in a shader,
+which a plain glTF viewer does not have. Each mesh of such ground has one image of its own, painted with the colours the shader
+gives: 256 texels for 10 m (fewer when that would be over `--max-tex`), its UVs laid out to match. A model placed several times is
+painted as at its first place. The Landscaper's mist is left out.
+
 Each image is encoded once per run however many areas use it. Two texture names that mean the same image are one file and one
 glTF texture (their materials stay apart).
 
@@ -245,7 +250,7 @@ glTF texture (their materials stay apart).
 {
   "format": "nwn-bake/area-3d",
   "version": 2,
-  "renderer": { "name": "nwn-bake", "version": "0.11.0", "commit": "abc1234", "glb": 4 },
+  "renderer": { "name": "nwn-bake", "version": "0.11.1", "commit": "abc1234", "glb": 5 },
   "key": "sha256:...",
   "area": { "resref": "town_square", "name": "Town Square", "tileset": "tcn01", "tiles": [16, 16], "size_m": [160.0, 160.0], "flags": 4,
             "kind": "surface", "light": { "ambient": [80, 80, 80], "diffuse": [200, 200, 200] } },

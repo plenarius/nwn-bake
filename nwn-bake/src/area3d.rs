@@ -21,10 +21,11 @@
 
 pub mod batch;
 pub mod gltf;
+mod ground;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::Instant;
 
 use anyhow::{Context, Result};
@@ -32,8 +33,9 @@ use serde::Serialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::area::scene::placements::{Placements, placements};
+use crate::area::scene::placements::{ModelTriangle, PlacedModel, Placements, placements};
 use crate::area::{Kind, Light, Part, Scene, SceneOptions};
+use crate::blend::Blend;
 use crate::control::Stage;
 use crate::game::Game;
 use crate::module::AreaFiles;
@@ -54,7 +56,7 @@ pub const GLB_LAYOUT: u32 = 1;
 /// it by one in any change that alters those files for the same inputs; `tests/glb_version.rs` fails when the fixture's files
 /// change and it was not raised (`docs/testing.md`, "The `.glb`s' version"). 2: the floor file, and the manifest's `floor`. 3: a
 /// texture name past 16 characters is its first 16, as the game reads it (the materials' names; one material for both names).
-pub const GLB_VERSION: u32 = 4;
+pub const GLB_VERSION: u32 = 5;
 /// A see-through texel (alpha below this, 0..1) is cut out (`alphaMode: MASK`).
 pub const ALPHA_CUTOFF: f32 = 0.4;
 /// Water: the area pictures' colour and opacity.
@@ -650,18 +652,32 @@ pub fn write(
         })
         .collect();
 
+    // Each mesh's triangles by texture, in the order the model first uses them.
+    let groups: Vec<Vec<(u32, Vec<ModelTriangle>)>> = meshes.iter().map(|(m, dropped)| by_texture(&placed.models[*m], dropped)).collect();
     // The textures the meshes use, in the order first used; encoded on a few threads.
     let mut used: Vec<u32> = Vec::new();
     let mut seen = vec![false; scene.textures.len()];
-    for (m, _) in &meshes {
-        for t in &placed.models[*m].triangles {
-            if !std::mem::replace(&mut seen[t.texture as usize], true) {
-                used.push(t.texture);
-            }
+    for (id, _) in groups.iter().flatten() {
+        if !std::mem::replace(&mut seen[*id as usize], true) {
+            used.push(*id);
         }
     }
     let started = Instant::now();
     let files = encode_all(scene, &used, o, tex);
+    // The Landscaper's blended ground: an image a mesh, painted where the mesh is first placed.
+    let blended: Vec<(usize, usize)> = (0..groups.len())
+        .flat_map(|k| (0..groups[k].len()).map(move |i| (k, i)))
+        .filter(|&(k, i)| mixes(scene, groups[k][i].0).is_some())
+        .collect();
+    let painted = on_threads(blended.len(), o.threads, |n| {
+        let (k, i) = blended[n];
+        let (id, triangles) = &groups[k][i];
+        let (blend, placement) = (mixes(scene, *id)?, placement_mesh.iter().position(|&m| m == k)?);
+        let faces: Vec<_> = triangles.iter().map(|t| t.p.map(|p| placed.placements[placement].place(p))).collect();
+        let (image, uvs) = ground::paint(blend, &faces, o.max_tex);
+        Some((tex.file(&image, o.max_tex, o.quality), uvs))
+    });
+    let painted: HashMap<(usize, usize), _> = blended.into_iter().zip(painted).filter_map(|(at, p)| Some((at, p?))).collect();
     timings.textures = started.elapsed().as_secs_f64();
     let started = Instant::now();
 
@@ -671,8 +687,7 @@ pub fn write(
     let mut texture_of: HashMap<String, usize> = HashMap::new();
     let mut textures: Vec<TexFile> = Vec::new();
     let mut notes = scene.notes.clone();
-    for (&id, file) in used.iter().zip(&files) {
-        let name = &scene.textures[id as usize].name;
+    let mut material = |g: &mut Gltf, name: &str, file: Option<&Result<TexFile>>| {
         let mut m = json!({ "name": name, "doubleSided": true, "pbrMetallicRoughness": { "metallicFactor": 0.0, "roughnessFactor": 1.0 } });
         match file {
             Some(Ok(f)) => {
@@ -693,7 +708,10 @@ pub fn write(
             // (No image: the scene noted it.)
             None => m["pbrMetallicRoughness"]["baseColorFactor"] = json!([0.5, 0.5, 0.5, 1.0]),
         }
-        material_of.insert(id, g.material(m));
+        g.material(m)
+    };
+    for (&id, file) in used.iter().zip(&files).filter(|(id, _)| mixes(scene, **id).is_none()) {
+        material_of.insert(id, material(&mut g, &scene.textures[id as usize].name, file.as_ref()));
     }
 
     let mut counts = Counts {
@@ -701,37 +719,37 @@ pub fn write(
         placeables: scene.counts.placeables,
         doors: scene.counts.doors,
         models: placed.models.len(),
-        meshes: meshes.len(),
         ..Default::default()
     };
     counts.textures = used.len();
-    counts.textures_missing = files.iter().filter(|f| !matches!(f, Some(Ok(_)))).count();
+    counts.textures_missing = used.iter().zip(&files).filter(|(id, f)| mixes(scene, **id).is_none() && !matches!(f, Some(Ok(_)))).count();
     let mut mesh_index = Vec::with_capacity(meshes.len());
     let mut mesh_triangles = Vec::with_capacity(meshes.len());
-    for (k, (m, dropped)) in meshes.iter().enumerate() {
+    for (k, (m, _)) in meshes.iter().enumerate() {
         let model = &placed.models[*m];
-        // One primitive a texture, in the order the model first uses them.
-        let mut groups: Vec<(u32, Vec<gltf::Corners>)> = Vec::new();
-        let mut dropped = dropped.iter().peekable();
-        for (i, t) in model.triangles.iter().enumerate() {
-            if dropped.peek().is_some_and(|&&d| d as usize == i) {
-                dropped.next();
-                continue;
-            }
-            let tri = (t.p.map(y_up), t.uv.map(|uv| [uv[0], 1.0 - uv[1]]));
-            match groups.iter_mut().find(|(id, _)| *id == t.texture) {
-                Some((_, list)) => list.push(tri),
-                None => groups.push((t.texture, vec![tri])),
-            }
+        // One primitive a texture.
+        let mut prims: Vec<Primitive> = Vec::with_capacity(groups[k].len());
+        for (i, (id, triangles)) in groups[k].iter().enumerate() {
+            let triangles: Vec<gltf::Corners> = triangles.iter().map(|t| (t.p.map(y_up), t.uv.map(|uv| [uv[0], 1.0 - uv[1]]))).collect();
+            prims.push(match painted.get(&(k, i)) {
+                Some((file, uvs)) => {
+                    let texture = &scene.textures[*id as usize];
+                    let mat = material(&mut g, texture.material.as_deref().unwrap_or(&texture.name), Some(file));
+                    Primitive::smooth(ground::laid(&triangles, uvs), Some(mat))
+                }
+                None => Primitive::welded(triangles, material_of.get(id).copied()),
+            });
         }
-        let prims: Vec<Primitive> = groups.into_iter().map(|(id, tris)| Primitive::welded(tris, material_of.get(&id).copied())).collect();
         counts.vertices += prims.iter().map(|p| p.positions.len()).sum::<usize>();
         let tris: usize = prims.iter().map(Primitive::triangles).sum();
         counts.triangles_stored += tris;
         mesh_triangles.push(tris);
         let name = if meshes[..k].iter().any(|(other, _)| other == m) { format!("{}~{k}", model.name) } else { model.name.clone() };
-        mesh_index.push(g.mesh(&name, &prims));
+        // (glTF has no mesh without triangles, and a loader stops at one: an invisible object, a tile with nothing to draw.)
+        mesh_index.push((!prims.is_empty()).then(|| g.mesh(&name, &prims)));
     }
+
+    counts.meshes = mesh_index.iter().flatten().count();
 
     let mut children = Vec::new();
     // The tiles: one instanced node a mesh, in the order first placed.
@@ -746,6 +764,7 @@ pub fn write(
         }
     }
     for (mesh, list) in &tile_groups {
+        let Some(index) = mesh_index[*mesh] else { continue };
         let (model, _) = &meshes[*mesh];
         let translations: Vec<[f32; 3]> = list.iter().map(|&i| y_up(placed.placements[i].position)).collect();
         let rotations: Vec<[f32; 4]> = list
@@ -759,10 +778,10 @@ pub fn write(
             list.iter().filter_map(|&i| if let Part::Tile(t) = placed.placements[i].part { Some(t) } else { None }).collect();
         let name = format!("tiles_{}", placed.models[*model].name);
         let extras = json!({ "part": "tiles", "model": placed.models[*model].name, "tiles": tiles });
-        children.push(g.instanced(&name, mesh_index[*mesh], &translations, &rotations, extras));
+        children.push(g.instanced(&name, index, &translations, &rotations, extras));
         counts.triangles_drawn += mesh_triangles[*mesh] * list.len();
     }
-    counts.tile_nodes = tile_groups.len();
+    counts.tile_nodes = children.len();
 
     // The placeables and doors: a node each, in the `.git`'s order (placeables first), sharing their models' meshes.
     for (i, p) in placed.placements.iter().enumerate() {
@@ -781,10 +800,13 @@ pub fn write(
             extras["front_deg"] = json!(d.front_deg);
             extras["locked"] = json!(d.locked);
         }
-        let node = json!({
-            "name": name, "mesh": mesh_index[placement_mesh[i]], "translation": y_up(p.position),
+        let mut node = json!({
+            "name": name, "translation": y_up(p.position),
             "rotation": turn_quaternion(p.angle(), None), "extras": extras,
         });
+        if let Some(mesh) = mesh_index[placement_mesh[i]] {
+            node["mesh"] = json!(mesh);
+        }
         children.push(g.node(node));
         counts.triangles_drawn += mesh_triangles[placement_mesh[i]];
     }
@@ -872,24 +894,51 @@ pub fn write(
     Ok(Baked { glb, floor, manifest, timings })
 }
 
-/// The used textures' files (None when the scene has no image for one), encoded on `o.threads` threads, in `used`'s order.
+/// A texture's blended ground, when it mixes several (one texture alone is drawn as any other).
+fn mixes(scene: &Scene, id: u32) -> Option<&Blend> {
+    scene.textures[id as usize].blend.as_deref().filter(|b| b.mixes())
+}
+
+/// A model's triangles less the `dropped` ones (ascending), by texture in the order first used.
+fn by_texture(model: &PlacedModel, dropped: &[u32]) -> Vec<(u32, Vec<ModelTriangle>)> {
+    let mut groups: Vec<(u32, Vec<ModelTriangle>)> = Vec::new();
+    let mut dropped = dropped.iter().peekable();
+    for (i, t) in model.triangles.iter().enumerate() {
+        if dropped.peek().is_some_and(|&&d| d as usize == i) {
+            dropped.next();
+            continue;
+        }
+        match groups.iter_mut().find(|(id, _)| *id == t.texture) {
+            Some((_, list)) => list.push(*t),
+            None => groups.push((t.texture, vec![*t])),
+        }
+    }
+    groups
+}
+
+/// The used textures' files (None when the scene has no image for one, or it is ground painted a mesh at a time), in `used`'s order.
 fn encode_all(scene: &Scene, used: &[u32], o: &Options, tex: &TextureFiles) -> Vec<Option<Result<TexFile>>> {
-    let images: Vec<Option<Arc<Mipped>>> = used.iter().map(|&id| scene.textures[id as usize].image.clone()).collect();
-    let next = std::sync::atomic::AtomicUsize::new(0);
+    on_threads(used.len(), o.threads, |i| {
+        let image = scene.textures[used[i] as usize].image.as_ref().filter(|_| mixes(scene, used[i]).is_none())?;
+        Some(tex.file(image, o.max_tex, o.quality))
+    })
+}
+
+/// `make` of each of `0..n`, on `threads` threads, in order.
+fn on_threads<T: Send>(n: usize, threads: usize, make: impl Fn(usize) -> Option<T> + Sync) -> Vec<Option<T>> {
     // The browser build (WASI) has no threads: in turn.
     if cfg!(target_family = "wasm") {
-        return images.iter().map(|m| m.as_ref().map(|m| tex.file(m, o.max_tex, o.quality))).collect();
+        return (0..n).map(make).collect();
     }
-    let slots: Vec<Mutex<Option<Result<TexFile>>>> = images.iter().map(|_| Mutex::new(None)).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let slots: Vec<Mutex<Option<T>>> = (0..n).map(|_| Mutex::new(None)).collect();
     std::thread::scope(|s| {
-        for _ in 0..o.threads.clamp(1, 16).min(images.len().max(1)) {
+        for _ in 0..threads.clamp(1, 16).min(n.max(1)) {
             s.spawn(|| {
                 loop {
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let Some(image) = images.get(i) else { break };
-                    if let Some(m) = image {
-                        *slots[i].locked() = Some(tex.file(m, o.max_tex, o.quality));
-                    }
+                    let Some(slot) = slots.get(i) else { break };
+                    *slot.locked() = make(i);
                 }
             });
         }
