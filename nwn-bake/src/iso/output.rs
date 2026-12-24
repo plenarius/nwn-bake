@@ -22,7 +22,7 @@ pub const VERSION: u32 = 1;
 /// scene, the camera, the encoders, a manifest field), then write the fixture's digests again (`docs/testing.md`, "The pictures'
 /// version"): the test `pictures_version` fails while the fixture's pictures or manifests differ from the digests recorded for this
 /// number. Every area is drawn again after a raise.
-pub const PICTURES_VERSION: u32 = 1;
+pub const PICTURES_VERSION: u32 = 2;
 
 /// The picture files' format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

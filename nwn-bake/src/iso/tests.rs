@@ -13,7 +13,7 @@ use crate::texture::Mipped;
 
 fn texture(name: &str, rgba: [u8; 4]) -> SceneTexture {
     let image = mg_image::Rgba { width: 1, height: 1, data: rgba.to_vec() };
-    SceneTexture { name: name.into(), image: Some(Arc::new(Mipped::new(name.into(), &image))) }
+    SceneTexture { name: name.into(), image: Some(Arc::new(Mipped::new(name.into(), &image))), ..Default::default() }
 }
 
 fn quad(x0: f32, y0: f32, x1: f32, y1: f32, z: f32, texture: u32) -> [Triangle; 2] {

@@ -54,7 +54,7 @@ pub const GLB_LAYOUT: u32 = 1;
 /// it by one in any change that alters those files for the same inputs; `tests/glb_version.rs` fails when the fixture's files
 /// change and it was not raised (`docs/testing.md`, "The `.glb`s' version"). 2: the floor file, and the manifest's `floor`. 3: a
 /// texture name past 16 characters is its first 16, as the game reads it (the materials' names; one material for both names).
-pub const GLB_VERSION: u32 = 3;
+pub const GLB_VERSION: u32 = 4;
 /// A see-through texel (alpha below this, 0..1) is cut out (`alphaMode: MASK`).
 pub const ALPHA_CUTOFF: f32 = 0.4;
 /// Water: the area pictures' colour and opacity.
