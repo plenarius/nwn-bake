@@ -5,6 +5,15 @@ change the library's API. The area manifest has its own version (`docs/area-iso.
 version (`PICTURES_VERSION`), which changes whenever a picture would. Changes not released yet wait in `changelog.d/`, a file
 each, until the release puts them in its section.
 
+## 0.11.0 (2026-12-24)
+
+- **Area pictures draw the Landscaper's blended ground as the game does.** A tile that mixes textures was drawn with one of them,
+  so the area came out as flat squares; its material's textures, score maps and repeats are now blended for every pixel. Its mist
+  sheets, nearly clear in the game, were drawn solid over what is under them; pictures and `area-3d` leave them out. The
+  library's `Flat` has each group's material and `SceneTexture` has `material`, `mist` and `blend`. `area-3d` still draws
+  blended ground with one texture. `PICTURES_VERSION` is 2 and `GLB_VERSION` is 4, so every area is drawn again (#65,
+  [area-iso](docs/area-iso.md)).
+
 ## 0.10.0 (2026-12-21)
 
 - **A placeable's picture takes textures and materials given as bytes**, not only names the game has: `serve`'s placeable
