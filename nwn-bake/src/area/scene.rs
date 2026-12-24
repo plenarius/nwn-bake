@@ -23,6 +23,7 @@ use mg_rules::appearance::AppearanceRow;
 use sha2::{Digest, Sha256};
 
 use super::floor::{FloorProbe, ProbeTile, RoofCut, RoofRule, TILE};
+use crate::blend::Blend;
 use crate::game::{Game, ResKind};
 use crate::module::AreaFiles;
 use crate::sync::Recover;
@@ -90,12 +91,18 @@ pub struct Triangle {
 }
 
 /// A texture name the scene's meshes use, and its image (None when the game has none: the triangles are drawn without one).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SceneTexture {
     /// The texture name, lower case.
     pub name: String,
     /// The decoded image, with its mip chain.
     pub image: Option<Arc<Mipped>>,
+    /// The Landscaper material its meshes name, if they do: the same texture with another is another entry.
+    pub material: Option<String>,
+    /// Whether it is a Landscaper mist sheet, whose triangles the scene leaves out.
+    pub mist: bool,
+    /// The Landscaper's blended ground, when its material is one ([`crate::blend`]).
+    pub blend: Option<Arc<Blend>>,
 }
 
 /// Whether the roof is cut: an interior or underground area is.
@@ -340,13 +347,13 @@ pub fn scene(game: &Game, area: &AreaFiles, o: &SceneOptions) -> Result<Scene> {
         let mut faces = Vec::new();
         if let Some(flat) = &tm.flat {
             let mut k = 0;
-            for_each_triangle(flat, |texture, p, uv| {
+            for_each_triangle(flat, |texture, material, p, uv| {
                 let local = p.map(|v| turn(Vec3::from_array(v)));
                 let world = local.map(|v| [v.x + cx, v.y + cy, v.z]);
                 if is_water(texture) {
                     water.push(world);
                 } else {
-                    let id = textures.id(texture);
+                    let id = textures.id(game, texture, material);
                     faces.push((local, uv, id));
                     let chasm = t.chasm && tm.chasm.get(k).copied().unwrap_or(false);
                     triangles.push(Triangle { p: world, uv, texture: id, part: Part::Tile(index as u32), chasm });
@@ -408,9 +415,9 @@ pub fn scene(game: &Game, area: &AreaFiles, o: &SceneOptions) -> Result<Scene> {
                         Part::Placeable(i as u32)
                     }
                 };
-                for_each_triangle(&flat, |texture, p, uv| {
+                for_each_triangle(&flat, |texture, material, p, uv| {
                     let p = p.map(|v| [ox + v[0] * cb - v[1] * sb, oy + v[0] * sb + v[1] * cb, oz + v[2]]);
-                    triangles.push(Triangle { p, uv, texture: textures.id(texture), part, chasm: false });
+                    triangles.push(Triangle { p, uv, texture: textures.id(game, texture, material), part, chasm: false });
                     counts.object_triangles += 1;
                 });
             }
@@ -429,20 +436,62 @@ pub fn scene(game: &Game, area: &AreaFiles, o: &SceneOptions) -> Result<Scene> {
     counts.water_triangles = water.len();
 
     let started = Instant::now();
-    for name in &textures.names {
+    // The images each blended ground is made of, by the number of the texture.
+    let mut grounds: BTreeMap<usize, (Arc<mg_image::mtr::Mtr>, Vec<String>)> = BTreeMap::new();
+    let mut mist = vec![false; textures.names.len()];
+    for (id, (name, material)) in textures.names.iter().zip(&textures.materials).enumerate() {
         reads.insert((name.clone(), ResKind::Mtr));
-        if let Some(r) = crate::texture::resolve(game, name) {
+        let found = crate::texture::resolve(game, name);
+        if let Some(r) = &found {
             reads.insert((r.image_name(), ResKind::Texture));
         }
+        let m = match material {
+            Some((material, m)) => {
+                reads.insert((material.clone(), ResKind::Mtr));
+                m.clone()
+            }
+            None => match found.and_then(|r| r.material) {
+                Some(m) => Arc::new(m),
+                None => continue,
+            },
+        };
+        mist[id] = crate::blend::is_mist(&m);
+        if let Some(images) = crate::blend::images(&m) {
+            for image in &images {
+                reads.insert((image.clone(), ResKind::Mtr));
+                if let Some(r) = crate::texture::resolve(game, image) {
+                    reads.insert((r.image_name(), ResKind::Texture));
+                }
+            }
+            grounds.insert(id, (m, images));
+        }
     }
+    triangles.retain(|t| !mist[t.texture as usize]);
+    let parts: Vec<String> = grounds.values().flat_map(|(_, images)| images).cloned().collect::<BTreeSet<_>>().into_iter().collect();
+    let decoded: BTreeMap<&String, Result<Arc<Mipped>>> = parts.iter().zip(decode(game, &parts, o.threads)).collect();
+    let mut blends: BTreeMap<usize, Arc<Blend>> = BTreeMap::new();
+    for (id, (m, images)) in &grounds {
+        let images: Option<Vec<Arc<Mipped>>> = images.iter().map(|i| decoded.get(i)?.as_ref().ok().cloned()).collect();
+        match images.and_then(|images| Blend::new(m, images)) {
+            Some(b) => {
+                blends.insert(*id, Arc::new(b));
+            }
+            None => notes.push(format!("ground {}: a texture it blends is missing, so it is drawn with its first", textures.names[*id])),
+        }
+    }
+    drop(grounds);
     let images = decode(game, &textures.names, o.threads);
     let textures: Vec<SceneTexture> = textures
         .names
         .into_iter()
+        .zip(textures.materials)
         .zip(images)
-        .map(|(name, image)| {
+        .enumerate()
+        .map(|(id, ((name, material), image))| {
+            let material = material.map(|(m, _)| m);
             let image = image.map_err(|e| notes.push(format!("texture {name}: {e:#}"))).ok();
-            SceneTexture { name, image }
+            let blend = blends.remove(&id);
+            SceneTexture { name, material, image, mist: mist[id], blend }
         })
         .collect();
     counts.textures = textures.len();
@@ -554,6 +603,16 @@ impl Scene {
                 }
             }
         }
+        // (Only blended ground adds these, so a scene without keeps its digest.)
+        for (i, b) in self.textures.iter().enumerate().filter_map(|(i, t)| Some((i, t.blend.as_ref()?))) {
+            text(&mut h, "blend");
+            h.update((i as u64).to_le_bytes());
+            floats(&mut h, &b.numbers());
+            for m in b.images() {
+                text(&mut h, &m.image);
+                h.update(&m.levels[0].rgba);
+            }
+        }
         h.update((self.triangles.len() as u64).to_le_bytes());
         for t in &self.triangles {
             floats(&mut h, t.p.as_flattened());
@@ -645,18 +704,32 @@ pub fn cut(triangles: Vec<Triangle>, at: f32) -> Vec<Triangle> {
 #[derive(Default)]
 struct Textures {
     names: Vec<String>,
-    ids: BTreeMap<String, u32>,
+    /// The Landscaper material each is drawn with, when its mesh names one ([`crate::blend`]).
+    materials: Vec<Option<Material>>,
+    ids: BTreeMap<(String, Option<String>), u32>,
+    /// Each material name a mesh gave: the material, when it is the Landscaper's.
+    landscaper: BTreeMap<String, Option<Material>>,
 }
 
+/// A material's name and what it says.
+type Material = (String, Arc<mg_image::mtr::Mtr>);
+
 impl Textures {
-    fn id(&mut self, name: &str) -> u32 {
-        if let Some(&id) = self.ids.get(name) {
-            return id;
-        }
-        let id = self.names.len() as u32;
-        self.names.push(name.to_string());
-        self.ids.insert(name.to_string(), id);
-        id
+    /// The number of texture `name` on a mesh naming `material`. Only a Landscaper material sets a texture apart.
+    fn id(&mut self, game: &Game, name: &str, material: Option<&str>) -> u32 {
+        let material = material.and_then(|m| {
+            if !self.landscaper.contains_key(m) {
+                let found = crate::texture::material(game, m).filter(crate::blend::is_landscaper).map(|f| (m.to_string(), Arc::new(f)));
+                self.landscaper.insert(m.to_string(), found);
+            }
+            self.landscaper[m].clone()
+        });
+        let key = (name.to_string(), material.as_ref().map(|(m, _)| m.clone()));
+        *self.ids.entry(key).or_insert_with(|| {
+            self.names.push(name.to_string());
+            self.materials.push(material);
+            self.names.len() as u32 - 1
+        })
     }
 }
 
@@ -701,13 +774,15 @@ fn tile_model(game: &Game, name: &str, walkable: &dyn Fn(u32) -> bool, stands: &
         Some(flat) => {
             let stand: Vec<[Vec3; 3]> = faces.iter().filter(|(_, m)| stands(*m)).map(|(f, _)| *f).collect();
             let mut water = Vec::new();
-            for_each_triangle(flat, |texture, p, _| {
+            for_each_triangle(flat, |texture, _, p, _| {
                 if is_water(texture) {
                     water.push(p.map(Vec3::from_array));
                 }
             });
             let mut chasm = Vec::new();
-            for_each_triangle(flat, |texture, p, _| chasm.push(!is_water(texture) && chasm_shape(p.map(Vec3::from_array), &stand, &water)));
+            for_each_triangle(flat, |texture, _, p, _| {
+                chasm.push(!is_water(texture) && chasm_shape(p.map(Vec3::from_array), &stand, &water));
+            });
             chasm
         }
         None => Vec::new(),
@@ -793,14 +868,14 @@ fn height_at(f: &[Vec3; 3], c: Vec3) -> Option<f32> {
     (l1 >= -1e-4 && l2 >= -1e-4 && l3 >= -1e-4).then_some(l1 * a.z + l2 * b.z + l3 * d.z)
 }
 
-/// Calls `f(texture, positions, uvs)` for each triangle of a flattened model, in its order.
-fn for_each_triangle(flat: &crate::Flat, mut f: impl FnMut(&str, [[f32; 3]; 3], [[f32; 2]; 3])) {
-    for (texture, first, count) in &flat.groups {
+/// Calls `f(texture, material, positions, uvs)` for each triangle of a flattened model, in its order.
+fn for_each_triangle(flat: &crate::Flat, mut f: impl FnMut(&str, Option<&str>, [[f32; 3]; 3], [[f32; 2]; 3])) {
+    for ((texture, first, count), material) in flat.groups.iter().zip(&flat.materials) {
         for k in *first..first + count {
             if k * 3 + 2 >= flat.positions.len() {
                 break;
             }
-            f(texture, [0, 1, 2].map(|v| flat.positions[k * 3 + v]), [0, 1, 2].map(|v| flat.uvs[k * 3 + v]));
+            f(texture, material.as_deref(), [0, 1, 2].map(|v| flat.positions[k * 3 + v]), [0, 1, 2].map(|v| flat.uvs[k * 3 + v]));
         }
     }
 }

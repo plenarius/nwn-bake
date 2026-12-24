@@ -9,6 +9,7 @@ use super::ground::GroundCut;
 use super::shadows::Shadows;
 use super::{Background, Depth, Look, Picture, Prepared, Transform, View};
 use crate::area::Triangle;
+use crate::blend::Blend;
 use crate::texture::Mipped;
 
 /// A triangle as one view draws it: turned into the frame the south-west camera draws, with its texture.
@@ -17,6 +18,8 @@ pub(super) struct DrawTri<'a> {
     pub(super) uv: [[f32; 2]; 3],
     texture: u32,
     pub(super) tex: Option<&'a Mipped>,
+    /// Blended ground, with its corners where the scene has them (not turned) and their unit normal.
+    pub(super) blend: Option<(&'a Blend, Face, [f32; 3])>,
     /// A chasm's floor: its corners where the scene has them (not turned), to look up its colour.
     chasm: Option<[[f32; 3]; 3]>,
     /// With the roof cut along the ground, a triangle that may cross it: its corners where the scene has them (not turned), to test
@@ -176,6 +179,11 @@ pub(super) fn draw(prep: &Prepared, camera: Camera, notes: &mut Vec<String>) -> 
             uv: t.uv,
             texture: t.texture,
             tex: prep.textures.get(t.texture as usize).and_then(|x| x.image.as_deref()),
+            blend: prep
+                .textures
+                .get(t.texture as usize)
+                .and_then(|x| x.blend.as_deref())
+                .map(|g| (g, t.p, norm(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0]))))),
             chasm: t.chasm.then_some(t.p),
             ground: ground(&t.p),
             above: above(&t.p),
@@ -192,6 +200,7 @@ pub(super) fn draw(prep: &Prepared, camera: Camera, notes: &mut Vec<String>) -> 
                 uv: t.uv,
                 texture: t.texture,
                 tex: prep.textures.get(t.texture as usize).and_then(|x| x.image.as_deref()),
+                blend: None,
                 chasm: None,
                 ground: ground(&t.p),
                 above: above(&t.p),
@@ -257,6 +266,11 @@ pub(super) fn draw(prep: &Prepared, camera: Camera, notes: &mut Vec<String>) -> 
                 }
                 None => 0.0,
             };
+            // A pixel's side on the face, metres.
+            let pixel = t.blend.map_or(0.0, |(_, p, _)| {
+                let c = cross(sub(p[1], p[0]), sub(p[2], p[0]));
+                (dot(c, c).sqrt() / raster.den.abs()).sqrt()
+            });
             raster.each(|x, y, b| {
                 let d = b[0] * q[0][2] + b[1] * q[1][2] + b[2] * q[2][2];
                 let idx = y * w + x;
@@ -269,14 +283,18 @@ pub(super) fn draw(prep: &Prepared, camera: Camera, notes: &mut Vec<String>) -> 
                 } else if d >= depth[idx] || cut.zip(at).is_some_and(|(g, p)| !g.keeps(p)) {
                     return;
                 }
-                let rgba = match t.tex {
-                    Some(tx) => tx.sample(
+                let rgba = match (t.blend, t.tex) {
+                    (Some((g, p, n)), _) => {
+                        let c = g.colour(interpolate(&p, b), n, pixel);
+                        [c[0], c[1], c[2], 255.0]
+                    }
+                    (None, Some(tx)) => tx.sample(
                         b[0] * t.uv[0][0] + b[1] * t.uv[1][0] + b[2] * t.uv[2][0],
                         b[0] * t.uv[0][1] + b[1] * t.uv[1][1] + b[2] * t.uv[2][1],
                         lod,
                         false,
                     ),
-                    None => [128.0, 128.0, 128.0, 255.0],
+                    (None, None) => [128.0, 128.0, 128.0, 255.0],
                 };
                 if rgba[3] < look.alpha_cut {
                     return;

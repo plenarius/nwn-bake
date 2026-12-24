@@ -26,6 +26,7 @@ pub mod area;
 pub mod area3d;
 #[cfg(feature = "creature")]
 mod binding;
+pub mod blend;
 pub mod compare;
 pub mod control;
 #[cfg(feature = "creature")]
@@ -407,6 +408,8 @@ pub struct Flat {
     pub uvs: Vec<[f32; 2]>,
     /// (texture, first triangle, triangle count), in order. The texture is the name the game finds ([`texture::game_name`]).
     pub groups: Vec<(String, usize, usize)>,
+    /// The material each group's mesh names (`materialname`), lower case.
+    pub materials: Vec<Option<String>>,
     /// Transparency hints by group (foliage cut-outs keep their look).
     pub transparency: Vec<u32>,
     /// The walkmesh's unwalkable faces, as triangles on the ground (x, y) in model space: where the placeable blocks walking.
@@ -464,6 +467,7 @@ pub fn flatten(game: &GameData, resref: &str) -> Result<Flat> {
         let count = f.positions.len() / 3 - start;
         if count > 0 {
             f.groups.push((texture::game_name(&texture).to_ascii_lowercase(), start, count));
+            f.materials.push(mesh.material.as_ref().map(|m| m.to_ascii_lowercase()));
             f.transparency.push(mesh.transparency_hint);
         }
     }

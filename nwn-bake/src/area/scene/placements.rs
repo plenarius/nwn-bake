@@ -157,8 +157,13 @@ pub fn placements(game: &Game, area: &AreaFiles, o: &SceneOptions, scene: &Scene
     let (sx, sy) = (scene.tiles[0] as f32 * TILE, scene.tiles[1] as f32 * TILE);
     let inside =
         |p: &[f32; 3]| p[0] > -MARGIN && p[0] < sx + MARGIN && p[1] > -MARGIN && p[1] < sy + MARGIN && p[2] > LOWEST && p[2] < HIGHEST;
-    let ids: BTreeMap<&str, u32> = scene.textures.iter().enumerate().map(|(i, t)| (t.name.as_str(), i as u32)).collect();
-    let id = |name: &str| ids.get(name).copied().ok_or_else(|| anyhow::anyhow!("texture {name} is not in the scene"));
+    let ids: BTreeMap<(&str, Option<&str>), u32> =
+        scene.textures.iter().enumerate().map(|(i, t)| ((t.name.as_str(), t.material.as_deref()), i as u32)).collect();
+    // (Only a Landscaper material sets a texture apart in the scene.)
+    let id = |name: &str, material: Option<&str>| {
+        let apart = material.and_then(|m| ids.get(&(name, Some(m))));
+        apart.or_else(|| ids.get(&(name, None))).copied().ok_or_else(|| anyhow::anyhow!("texture {name} is not in the scene"))
+    };
 
     let mut out = Placements::default();
     let mut index: BTreeMap<(String, bool), Option<usize>> = BTreeMap::new();
@@ -171,11 +176,12 @@ pub fn placements(game: &Game, area: &AreaFiles, o: &SceneOptions, scene: &Scene
             Ok(flat) => {
                 let mut triangles = Vec::new();
                 let mut failed = None;
-                for_each_triangle(&flat, |texture, p, uv| {
+                for_each_triangle(&flat, |texture, material, p, uv| {
                     if tile && is_water(texture) {
                         return;
                     }
-                    match id(texture) {
+                    match id(texture, material) {
+                        Ok(texture) if scene.textures[texture as usize].mist => {}
                         Ok(texture) => triangles.push(ModelTriangle { p, uv, texture }),
                         Err(e) => failed = Some(e),
                     }

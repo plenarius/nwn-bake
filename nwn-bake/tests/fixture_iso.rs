@@ -123,7 +123,8 @@ fn black_void_is_left_out_of_the_picture_but_not_its_bounds() {
     let mut grey = s.clone();
     let image = mg_image::Rgba { width: 1, height: 1, data: vec![90, 90, 90, 255] };
     let k = grey.textures.iter().position(|t| t.name == "fx_black").unwrap();
-    grey.textures[k] = SceneTexture { name: "fx_black".into(), image: Some(Arc::new(Mipped::new("fx_black".into(), &image))) };
+    grey.textures[k] =
+        SceneTexture { name: "fx_black".into(), image: Some(Arc::new(Mipped::new("fx_black".into(), &image))), ..Default::default() };
     let d = iso::render(&grey, &o).unwrap();
     for (a, b) in r.pictures.iter().zip(&d.pictures) {
         assert_eq!((a.width, a.height, &a.transform), (b.width, b.height, &b.transform), "{:?}", a.view);
