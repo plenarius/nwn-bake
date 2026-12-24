@@ -580,3 +580,35 @@ fn the_batch_tells_each_stage_and_stops_when_cancelled() {
     assert_eq!(std::fs::read(fresh.join("fx_main.glb")).unwrap(), glb);
     let _ = std::fs::remove_dir_all(&f.base);
 }
+
+#[test]
+fn a_model_with_nothing_to_draw_is_no_mesh() {
+    let f = fixture::write(&fixture::dir("a3d-nothing"));
+    let g = open(&f);
+    let source = ModuleSource::open(&f.module_mod()).unwrap();
+    let area = source.area("fx_main").unwrap();
+    let o = SceneOptions::default();
+    let scene = nwn_bake::area::scene(&g, &area, &o).unwrap();
+    let mut placed = placements(&g, &area, &o, &scene).unwrap();
+    // The first tile's model and the box's lose their triangles.
+    for part in [Part::Tile(0), Part::Placeable(0)] {
+        let model = placed.placements.iter().find(|p| p.part == part).unwrap().model;
+        placed.models[model].triangles.clear();
+    }
+    let tex = TextureFiles::new(&f.base.join("tex"), raw, "raw");
+    let objects = area3d::objects(&area);
+    let options = Options::default();
+    let baked =
+        area3d::write(&scene, &placed, &objects, Vec::new(), None, &options, &tex, inputs(&source, &area), None, Default::default())
+            .unwrap();
+    let (j, _) = read_glb(&baked.glb).unwrap();
+    let meshes = j["meshes"].as_array().unwrap();
+    assert!(meshes.iter().all(|m| !m["primitives"].as_array().unwrap().is_empty()), "glTF wants a triangle a mesh");
+    assert_eq!(baked.manifest.counts.meshes, meshes.iter().filter(|m| m["name"] != "water").count());
+    let nodes = j["nodes"].as_array().unwrap();
+    assert!(nodes.iter().all(|n| n["name"] != "tiles_fx01_a01"));
+    // The object is still there by name.
+    let boxed = nodes.iter().find(|n| n["name"] == "placeable_0_fx_plc").unwrap();
+    assert!(boxed.get("mesh").is_none());
+    let _ = std::fs::remove_dir_all(&f.base);
+}

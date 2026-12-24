@@ -5,6 +5,14 @@ change the library's API. The area manifest has its own version (`docs/area-iso.
 version (`PICTURES_VERSION`), which changes whenever a picture would. Changes not released yet wait in `changelog.d/`, a file
 each, until the release puts them in its section.
 
+## 0.11.1 (2026-12-24)
+
+- **`area-3d` shows the Landscaper's blended ground.** Each tile was drawn with one of its textures, a flat square; now each mesh of
+  such ground has an image of its own, painted as the game's shader blends it, so any glTF viewer shows it
+  ([area-3d](docs/area-3d.md#textures)). `GLB_VERSION` is 5: every area's 3D file is made again.
+- **An area with an invisible object or an empty tile opens in 3D.** Such a model was written as a mesh without triangles, which glTF
+  does not allow and three.js stops at. The object keeps its node, without a mesh.
+
 ## 0.11.0 (2026-12-24)
 
 - **Area pictures draw the Landscaper's blended ground as the game does.** A tile that mixes textures was drawn with one of them,

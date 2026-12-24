@@ -67,13 +67,27 @@ impl Primitive {
                 out.indices.push(i);
             }
         }
-        out.normals = sums
-            .iter()
-            .map(|s| {
-                let len = (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt();
-                if len > 1e-12 { [(s[0] / len) as f32, (s[1] / len) as f32, (s[2] / len) as f32] } else { [0.0, 1.0, 0.0] }
-            })
-            .collect();
+        out.normals = sums.into_iter().map(unit).collect();
+        out
+    }
+
+    /// [`Primitive::welded`], but corners at one position share a normal whatever their UVs: a smooth surface cut up in its texture.
+    pub fn smooth(triangles: impl IntoIterator<Item = Corners>, material: Option<usize>) -> Primitive {
+        let mut out = Self::welded(triangles, material);
+        let mut sums: HashMap<[u32; 3], [f64; 3]> = HashMap::new();
+        for t in out.indices.as_chunks::<3>().0 {
+            let p = t.map(|i| out.positions[i as usize]);
+            let n = face_normal(&p);
+            for q in p {
+                let sum = sums.entry(q.map(f32::to_bits)).or_default();
+                for c in 0..3 {
+                    sum[c] += n[c];
+                }
+            }
+        }
+        for (p, n) in out.positions.iter().zip(&mut out.normals) {
+            *n = unit(sums[&p.map(f32::to_bits)]);
+        }
         out
     }
 
@@ -81,6 +95,12 @@ impl Primitive {
     pub fn triangles(&self) -> usize {
         self.indices.len() / 3
     }
+}
+
+/// `s` at length 1; straight up (+Y) when it is nothing.
+fn unit(s: [f64; 3]) -> [f32; 3] {
+    let len = (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt();
+    if len > 1e-12 { [(s[0] / len) as f32, (s[1] / len) as f32, (s[2] / len) as f32] } else { [0.0, 1.0, 0.0] }
 }
 
 /// A triangle's normal, its length twice its area (right-handed: counter-clockwise corners face the viewer).
