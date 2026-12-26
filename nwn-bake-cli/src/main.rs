@@ -973,7 +973,17 @@ fn run(command: Cmd) -> Result<i32> {
             let mut game = open_game(&game)?;
             let gpu = gpu()?;
             let (missing, particles) = supplied.over(&mut game.data, |game| {
-                nwn_bake::creature::placeable_thumbnail(game, &gpu, row, &tex, &out, width, height.unwrap_or(width), yaw)
+                nwn_bake::creature::placeable_thumbnail(
+                    game,
+                    &gpu,
+                    row,
+                    &tex,
+                    &out,
+                    width,
+                    height.unwrap_or(width),
+                    yaw,
+                    Default::default(),
+                )
             })?;
             if particles {
                 note!("with particles");
@@ -1133,6 +1143,8 @@ struct Req {
     /// base64: an emblem not in the haks yet.
     #[serde(default)]
     files: std::collections::BTreeMap<String, String>,
+    /// With `placeable` and `thumb`: the light, as a scene's (`"day"`, or `toward` and the colours).
+    light: Option<serde_json::Value>,
     /// On its own: the textures of placeables.2da row `textures_of`'s model, `{"model": .., "textures": [..]}`.
     textures_of: Option<usize>,
     /// On its own: every placeables.2da row with a model, described, written to this file as JSON (`{"ok": true, "rows": n}`).
@@ -1246,6 +1258,7 @@ impl Baker {
             );
         }
         anyhow::ensure!(r.files.is_empty() || (r.placeable.is_some() && r.thumb.is_some()), "`files` goes with `placeable` and `thumb`");
+        anyhow::ensure!(r.light.is_none() || (r.placeable.is_some() && r.thumb.is_some()), "`light` goes with `placeable` and `thumb`");
         #[cfg(feature = "creature")]
         if let Some(spec) = &r.scene {
             spec.check()?;
@@ -1295,6 +1308,7 @@ impl Baker {
         }
         if let (Some(out_png), Some(row)) = (&r.thumb, r.placeable) {
             let size = r.size.unwrap_or(256);
+            let light = nwn_bake::scene::light(r.light.as_ref())?;
             let supplied = nwn_bake::creature::Supplied::new(
                 r.files
                     .iter()
@@ -1317,6 +1331,7 @@ impl Baker {
                     size,
                     r.height.unwrap_or(size),
                     r.yaw.unwrap_or(0.0),
+                    light,
                 )
             })?;
             return Ok(serde_json::json!({ "ok": true, "missing": missing, "particles": particles }).to_string());

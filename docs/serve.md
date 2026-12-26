@@ -100,6 +100,14 @@ A file is a `.dds`, `.tga`, `.txi` or `.mtr` whose name is at most 16 characters
 game gets it: a DDS (DXT1, mipmaps, rows bottom first) and a one-line `.mtr` naming it (`texture0 <dds name>`), and swap to the
 `.mtr`'s name, which works on every face.
 
+`light` is the light, as a scene's (`scene.md`): `"day"` (the default) or an object with any of `toward`, `ambient` and `diffuse`.
+The daylight comes from the north-east whatever the `yaw`, so a flat face seen from the south is in its own shade; turn the light
+with the camera to see it lit:
+
+```json
+{"placeable": 122, "thumb": "/path/to/out.png", "yaw": -90, "light": {"toward": [-4000, -4500, 7000]}}
+```
+
 **Several objects in one picture:**
 
 ```json

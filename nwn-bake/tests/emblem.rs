@@ -137,7 +137,11 @@ fn an_emblem_given_as_bytes_is_drawn_upright_as_the_game_swaps_it() {
     let draw = |game: &mut Game, row: u32, swap: &[(&str, &str)], name: &str| {
         let out = f.base.join(format!("{name}.png"));
         let swaps: Vec<(String, String)> = swap.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
-        emblem().over(&mut game.data, |g| nwn_bake::creature::placeable_thumbnail(g, &gpu, row, &swaps, &out, 96, 96, -90.0)).unwrap();
+        emblem()
+            .over(&mut game.data, |g| {
+                nwn_bake::creature::placeable_thumbnail(g, &gpu, row, &swaps, &out, 96, 96, -90.0, Default::default())
+            })
+            .unwrap();
         seen(&out)
     };
     let upright = [Some(0), Some(1), Some(2), Some(3)];
@@ -152,6 +156,26 @@ fn an_emblem_given_as_bytes_is_drawn_upright_as_the_game_swaps_it() {
     // The files were the request's only.
     let key = |n: &str, t: ResType| mg_resman::ResKey::new(mg_core::ResRef::from_str(n).unwrap(), t);
     assert!(!game.data.resman.contains(&key("em_test", ResType::DDS)) && !game.data.resman.contains(&key("em_testm", ResType::MTR)));
+}
+
+#[test]
+fn a_light_from_the_cameras_side_lights_a_face_the_daylight_leaves_in_shade() {
+    let Some(gpu) = nwn_bake::creature::gpu() else {
+        eprintln!("no GPU and no software adapter: the flag is not drawn");
+        return;
+    };
+    let (f, game) = game("thumb-light");
+    let middle = |light: Option<serde_json::Value>, name: &str| {
+        let out = f.base.join(format!("{name}.png"));
+        let light = nwn_bake::scene::light(light.as_ref()).unwrap();
+        nwn_bake::creature::placeable_thumbnail(&game.data, &gpu, 3, &[], &out, 96, 96, -90.0, light).unwrap();
+        let mut r = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&out).unwrap())).read_info().unwrap();
+        let mut buf = vec![0; r.output_buffer_size()];
+        r.next_frame(&mut buf).unwrap();
+        buf[(48 * 96 + 48) * 4]
+    };
+    let (day, lit) = (middle(None, "day"), middle(Some(serde_json::json!({"toward": [0, -1, 1]})), "lit"));
+    assert!(u32::from(lit) * 2 > u32::from(day) * 3, "in shade {day}, lit {lit}");
 }
 
 #[test]
