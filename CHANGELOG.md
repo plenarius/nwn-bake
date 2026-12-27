@@ -5,6 +5,13 @@ change the library's API. The area manifest has its own version (`docs/area-iso.
 version (`PICTURES_VERSION`), which changes whenever a picture would. Changes not released yet wait in `changelog.d/`, a file
 each, until the release puts them in its section.
 
+## 0.12.0 (2026-12-26)
+
+- **A placeable's picture takes a light.** The daylight comes from the north-east whatever the camera's turn, so a banner or sign
+  whose face looks south was drawn in its own shade. `serve`'s placeable `thumb` takes `light`, as a scene's, so it can be lit
+  from the camera's side; without it the picture is as before. The library's `placeable_thumbnail` has a `light` argument
+  (#68, [serve](docs/serve.md)).
+
 ## 0.11.1 (2026-12-24)
 
 - **`area-3d` shows the Landscaper's blended ground.** Each tile was drawn with one of its textures, a flat square; now each mesh of
