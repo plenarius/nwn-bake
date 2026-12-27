@@ -213,6 +213,7 @@ pub fn thumbnail(
         anim,
         t,
         yaw_degrees,
+        mg_render::AreaLight::default(),
         true,
         "the creature has no base model",
         "the creature has nothing to draw",
@@ -245,6 +246,7 @@ pub fn item_thumbnail(
         "pause1",
         0.0,
         yaw_degrees,
+        mg_render::AreaLight::default(),
         false,
         "the item has no model",
         "the item has nothing to draw",
@@ -255,8 +257,9 @@ pub fn item_thumbnail(
 /// A picture of placeables.2da row `row` as a placed, not static piece of furniture shows it (its environment map and idle animation, as
 /// [`mg_preview::placeable`] makes it, and its particles under way: a candle's flame, a brazier's fire, or all there is of a piece made only of
 /// effects), with `textures` (old name, new name) drawn instead of the model's, as `ReplaceObjectTexture` does in the
-/// game: the furniture catalogue's styles. `size` pixels wide and `height` high, from `yaw_degrees` round (0: from the front). Returns the models
-/// it names that the game does not have, and whether particles are in the picture (a caller that kept pictures drawn before particles were
+/// game: the furniture catalogue's styles. `size` pixels wide and `height` high, from `yaw_degrees` round (0: from the front), under `light`
+/// ([`crate::scene::light`]; its default is the other pictures' daylight, which stays put as the camera turns). Returns the models it
+/// names that the game does not have, and whether particles are in the picture (a caller that kept pictures drawn before particles were
 /// drawn knows which to draw again).
 pub fn placeable_thumbnail(
     game: &GameData,
@@ -267,6 +270,7 @@ pub fn placeable_thumbnail(
     size: u32,
     height: u32,
     yaw_degrees: f32,
+    light: mg_render::AreaLight,
 ) -> Result<(Vec<String>, bool)> {
     let preview = placeable_preview(game, row, textures)?;
     let idle = preview.idle.clone().unwrap_or_else(|| "default".into());
@@ -283,6 +287,7 @@ pub fn placeable_thumbnail(
         &idle,
         0.0,
         yaw_degrees,
+        light,
         true,
         "the placeable has no model",
         "the placeable has nothing to draw",
@@ -412,6 +417,7 @@ fn thumbnail_of(
     anim: &str,
     t: f32,
     yaw_degrees: f32,
+    light: mg_render::AreaLight,
     particles: bool,
     no_base: &str,
     nothing: &str,
@@ -444,7 +450,7 @@ fn thumbnail_of(
     );
     let scene = mg_render::Scene {
         instances: crate::binding::instances(&composed, preview, &load, anim, t, Mat4::IDENTITY),
-        area: mg_render::AreaLight::default(),
+        area: light,
         background: [0.10, 0.11, 0.14],
         particles: if particles { particles_now(&composed, anim, t, &camera, Mat4::IDENTITY).unwrap_or_default() } else { Vec::new() },
         ..Default::default()
@@ -535,7 +541,7 @@ fn material_map(spec: Option<&mg_image::Rgba>, rough: Option<&mg_image::Rgba>) -
     for y in 0..h {
         for x in 0..w {
             let spec0 = spec.map_or(0.04, |s| red(s, x, y));
-            let rough = rough.map_or_else(|| 0.125 + (0.55 - 0.125) * (1.0 - spec0) * (1.0 - spec0), |r| red(r, x, y));
+            let rough = rough.map_or(0.125 + (0.55 - 0.125) * (1.0 - spec0) * (1.0 - spec0), |r| red(r, x, y));
             let m = spec0 * spec0;
             let metal = (m / (0.04 + 0.96 * m)).clamp(0.0, 1.0);
             let i = (y as usize * w as usize + x as usize) * 4;

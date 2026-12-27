@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 pub use camera::{CameraSpec, Framing};
 pub use character::{Character, Row};
 pub use objects::{Kind, Object, Part, Parts, parts};
-pub use picture::{Axes, Line};
+pub use picture::{Axes, Line, light};
 pub use turntable::{MAX_FRAMES, MAX_PIXELS, Turntable, animated_webp};
 
 use crate::creature::Gpu;
@@ -137,7 +137,7 @@ impl Spec {
 
     /// The light: [`Spec::light`] read.
     pub fn area_light(&self) -> Result<mg_render::AreaLight> {
-        picture::light(self.light.as_ref())
+        light(self.light.as_ref())
     }
 
     /// Checks everything that can be checked without the game: the size, the background, the light, each object's kind, the

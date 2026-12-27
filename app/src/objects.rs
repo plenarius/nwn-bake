@@ -281,7 +281,7 @@ pub fn assets_thumbs(app: tauri::State<'_, Shared>, objects: State<'_>, rows: Ve
                         let part = file.with_extension("part.png");
                         std::fs::create_dir_all(file.parent().unwrap_or(Path::new(".")))?;
                         let row32 = u32::try_from(row).context("row")?;
-                        nwn_bake::creature::placeable_thumbnail(&game, &g, row32, &[], &part, size, size, 0.0)?;
+                        nwn_bake::creature::placeable_thumbnail(&game, &g, row32, &[], &part, size, size, 0.0, Default::default())?;
                         std::fs::rename(&part, &file).context("keeping the picture")
                     })
                 };
