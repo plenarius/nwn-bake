@@ -63,7 +63,7 @@ fn red_centroid(p: &Picture) -> Option<[f32; 2]> {
             sw += w;
         }
     }
-    (sw > 0.0).then(|| [(sx / sw) as f32, (sy / sw) as f32])
+    (sw > 0.0).then_some([(sx / sw) as f32, (sy / sw) as f32])
 }
 
 const ALL: [View; 5] = [View::Sw, View::Se, View::Ne, View::Nw, View::Top];
@@ -504,7 +504,7 @@ fn shadow(p: &Picture) -> Option<([f32; 2], u8)> {
             }
         }
     }
-    (n > 0.0).then(|| ([(sx / n) as f32, (sy / n) as f32], darkest))
+    (n > 0.0).then_some(([(sx / n) as f32, (sy / n) as f32], darkest))
 }
 
 #[test]

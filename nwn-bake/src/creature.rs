@@ -541,7 +541,7 @@ fn material_map(spec: Option<&mg_image::Rgba>, rough: Option<&mg_image::Rgba>) -
     for y in 0..h {
         for x in 0..w {
             let spec0 = spec.map_or(0.04, |s| red(s, x, y));
-            let rough = rough.map_or_else(|| 0.125 + (0.55 - 0.125) * (1.0 - spec0) * (1.0 - spec0), |r| red(r, x, y));
+            let rough = rough.map_or(0.125 + (0.55 - 0.125) * (1.0 - spec0) * (1.0 - spec0), |r| red(r, x, y));
             let m = spec0 * spec0;
             let metal = (m / (0.04 + 0.96 * m)).clamp(0.0, 1.0);
             let i = (y as usize * w as usize + x as usize) * 4;

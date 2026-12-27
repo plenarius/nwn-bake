@@ -593,7 +593,7 @@ pub fn red_centroid(width: u32, height: u32, rgba: &[u8]) -> Option<[f32; 2]> {
             sw += w;
         }
     }
-    (sw > 0.0).then(|| [(sx / sw) as f32, (sy / sw) as f32])
+    (sw > 0.0).then_some([(sx / sw) as f32, (sy / sw) as f32])
 }
 
 /// Where a 2 by 4 matrix (a manifest's `matrix`) puts game point `p`.
