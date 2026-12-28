@@ -25,7 +25,8 @@ The handbook is at <https://baker.layonara.com/>; try the app in your browser at
   and ships **none** of the game's content: no models, textures, areas or other game files are in this repository or its releases,
   and its tests run on a small made-up game world they write themselves. You can try it on that world without the game (below).
 - **A GPU, only for characters:** areas are drawn on the CPU and need no GPU. Characters and the pictures of creatures, items and
-  placeables use wgpu, for which a software adapter (Mesa lavapipe) is enough.
+  placeables use wgpu, for which a software adapter is enough: Mesa lavapipe, as in Ubuntu 22.04, Debian 12 and newer. The one
+  in Ubuntu 20.04 and Debian 11 (Mesa 21.2 and older) is too old.
 - **To build it yourself:** Rust 1.98 or newer, a C and C++ compiler (libwebp is C, glslang is C++) and git. A first release build
   takes about 10 minutes on 4 cores.
 
@@ -33,7 +34,7 @@ nwn-bake is not affiliated with or endorsed by Beamdog or Wizards of the Coast. 
 
 ## Install
 
-Download a binary for Linux (x86-64, glibc 2.36 or newer: Debian 12, Ubuntu 22.10 and later), Windows (x86-64) or macOS (one
+Download a binary for Linux (x86-64, glibc 2.28 or newer: Debian 10, Ubuntu 20.04 and later), Windows (x86-64) or macOS (one
 universal binary for Apple silicon and Intel) from the [releases page](https://github.com/plenarius/nwn-bake/releases), and check
 it against `SHA256SUMS`.
 
@@ -46,7 +47,7 @@ Or build it (Rust 1.98 or newer, a C and C++ compiler, git; about 10 minutes the
 
 ```sh
 cargo build --release -p nwn-bake-cli      # target/release/nwn-bake
-scripts/build-debian.sh                    # a Linux binary for Debian 12 and newer, built in Docker
+scripts/build-debian.sh                    # a Linux binary for glibc 2.28 and newer, built in Docker
 ```
 
 ### Install the app
