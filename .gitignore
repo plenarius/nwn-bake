@@ -1,5 +1,5 @@
 target/
-/nwn-bake-debian12
+/nwn-bake-linux
 # mkdocs build
 /site/
 __pycache__/

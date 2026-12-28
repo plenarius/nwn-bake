@@ -22,8 +22,9 @@ installed from the `.deb` says to install the new `.deb` instead.
 
 ## The command
 
-The same page has `nwn-bake` alone, for scripts, CI and servers: Linux (x86-64, Debian 12, Ubuntu 22.10 and later), Windows
-(x86-64) and macOS (one universal binary). Check it against `SHA256SUMS`. The [README](../README.md#install) has the details
+The same page has `nwn-bake` alone, for scripts, CI and servers: Linux (x86-64, Debian 10, Ubuntu 20.04 and later), Windows
+(x86-64) and macOS (one universal binary). Without a GPU, pictures of characters, items and placeables need the Mesa of Debian 12,
+Ubuntu 22.04 or newer; area pictures need neither. Check it against `SHA256SUMS`. The [README](../README.md#install) has the details
 for older, unsigned binaries and for building it yourself, and [Finding the game](../README.md#finding-the-game) says how the
 command finds the game and your haks.
 
