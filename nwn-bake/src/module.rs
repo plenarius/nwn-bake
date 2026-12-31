@@ -35,10 +35,18 @@ use mg_resman::ResKey;
 /// A module to read areas from. See the module documentation for the forms it takes.
 pub struct ModuleSource {
     label: String,
-    haks: Vec<String>,
-    tlk: Option<String>,
+    said: Said,
     from: From,
     warnings: Vec<String>,
+}
+
+/// What a `module.ifo` says of the module.
+#[derive(Default)]
+struct Said {
+    haks: Vec<String>,
+    tlk: Option<String>,
+    start: Option<String>,
+    listed: Vec<String>,
 }
 
 enum From {
@@ -164,31 +172,24 @@ impl ModuleSource {
             let resref = stem.strip_suffix(".are").unwrap_or(stem).to_string();
             ResRef::from_str(&resref).with_context(|| format!("{}: not an area's name", path.display()))?;
             let git = sibling_git(path).filter(|g| g.is_file());
-            let (haks, tlk) = nearest_info(path)?;
+            let said = nearest_info(path)?;
             let conv = conversion_for(path);
             return Ok(ModuleSource {
                 label,
-                haks,
-                tlk,
+                said,
                 from: From::Files { area: Some((resref, path.to_path_buf(), git)), conv },
                 warnings: Vec::new(),
             });
         }
         if path.is_file() && (name == "module.ifo" || name == "module.ifo.json") {
-            let (haks, tlk) = info_of(&read_gff_with(path, &conversion_for(path))?);
-            return Ok(ModuleSource {
-                label,
-                haks,
-                tlk,
-                from: From::Files { area: None, conv: conversion_for(path) },
-                warnings: Vec::new(),
-            });
+            let said = info_of(&read_gff_with(path, &conversion_for(path))?);
+            return Ok(ModuleSource { label, said, from: From::Files { area: None, conv: conversion_for(path) }, warnings: Vec::new() });
         }
         if let Some(root) = project_root
             && let Some((areas, ifo, warnings)) = project_areas(&root, target)?
         {
-            let (haks, tlk) = ifo.as_ref().map_or_default(info_of);
-            return Ok(ModuleSource { label, haks, tlk, from: From::Project(areas), warnings });
+            let said = ifo.as_ref().map_or_default(info_of);
+            return Ok(ModuleSource { label, said, from: From::Project(areas), warnings });
         }
         let json_folder = if path.is_dir() && !path.join("nasher.cfg").is_file() { json_folder(path)? } else { None };
         let (m, warnings) = match json_folder {
@@ -196,16 +197,16 @@ impl ModuleSource {
             Some((m, warnings)) => (m, warnings),
             None => (Module::open(path).map_err(|e| anyhow::anyhow!("opening {}: {e}", path.display()))?, Vec::new()),
         };
-        let (haks, tlk) = match m.info() {
+        let said = match m.info() {
             Ok(info) => info_of(&info),
             // (A folder that keeps its module.ifo as nwn_gff's JSON and is no nasher project.)
             Err(_) if path.is_dir() && path.join("module.ifo.json").is_file() => {
                 info_of(&read_gff_with(&path.join("module.ifo.json"), &conversion_for(path))?)
             }
             // (A plain ERF of areas: no module.ifo, no haks, no talk table.)
-            Err(_) => (Vec::new(), None),
+            Err(_) => Said::default(),
         };
-        Ok(ModuleSource { label, haks, tlk, from: From::Module(Box::new(m)), warnings })
+        Ok(ModuleSource { label, said, from: From::Module(Box::new(m)), warnings })
     }
 
     /// What was odd about the source when it was opened (a resource found twice in a folder of JSON files, and which was read).
@@ -220,12 +221,23 @@ impl ModuleSource {
 
     /// The module's haks (`Mod_HakList`), first highest, as the game lays them.
     pub fn haks(&self) -> &[String] {
-        &self.haks
+        &self.said.haks
     }
 
     /// The module's custom talk table (`Mod_CustomTlk`, without `.tlk`), when it has one.
     pub fn tlk(&self) -> Option<&str> {
-        self.tlk.as_deref()
+        self.said.tlk.as_deref()
+    }
+
+    /// The area the module starts in (`Mod_Entry_Area`), lower case, whether or not it has files.
+    pub fn start(&self) -> Option<&str> {
+        self.said.start.as_deref()
+    }
+
+    /// The areas the module's area list names, lower case, in its order, whether or not they have files. The game loads only
+    /// these when the module starts.
+    pub fn listed(&self) -> &[String] {
+        &self.said.listed
     }
 
     /// The areas, by resref (lower case): those the module's area list names, in its order, then any other `.are` it has. For a
@@ -390,7 +402,7 @@ fn sibling_git(are: &Path) -> Option<PathBuf> {
 }
 
 /// The hak list and talk table of the nearest `module.ifo.json` or `module.ifo` above `area` (none when there is none).
-fn nearest_info(area: &Path) -> Result<(Vec<String>, Option<String>)> {
+fn nearest_info(area: &Path) -> Result<Said> {
     for dir in area.ancestors().skip(1) {
         for file in ["module.ifo.json", "module.ifo"] {
             let p = dir.join(file);
@@ -399,16 +411,18 @@ fn nearest_info(area: &Path) -> Result<(Vec<String>, Option<String>)> {
             }
         }
     }
-    Ok((Vec::new(), None))
+    Ok(Said::default())
 }
 
-/// A `module.ifo`'s hak list and talk table, read as Moonglow reads a module's (the pre-1.69 single `Mod_Hak` too).
-fn info_of(info: &Gff) -> (Vec<String>, Option<String>) {
+/// What a `module.ifo` says ([`Said`]), its haks read as Moonglow reads a module's (the pre-1.69 single `Mod_Hak` too).
+fn info_of(info: &Gff) -> Said {
     let mut m = Module::new();
     if m.set_info(info).is_err() {
-        return (Vec::new(), None);
+        return Said::default();
     }
-    (m.haks().unwrap_or_default(), m.custom_tlk().ok().flatten())
+    let start = info.root.resref("Mod_Entry_Area").map(|r| r.to_string().to_ascii_lowercase()).filter(|r| !r.is_empty());
+    let listed = m.areas().unwrap_or_default().iter().map(|a| a.to_string().to_ascii_lowercase()).collect();
+    Said { haks: m.haks().unwrap_or_default(), tlk: m.custom_tlk().ok().flatten(), start, listed }
 }
 
 /// The JSON conversion of the nasher project `path` is in (its code page), else nasher's default.

@@ -176,10 +176,16 @@ through `nwn_bake::module_info`).
 ```
 
 `module` is anything `area-iso` takes; `haks` and `tlk` replace the module's own. The answer is `path`, `haks` (each `name` and
-whether it was `found`, in the module's order), `tlk` (the talk table the module names) and `tlk_path` (the file read), `areas`
+whether it was `found`, in the module's order), `tlk` (the talk table the module names) and `tlk_path` (the file read), `start` (the area the
+module starts in), `listed` (the areas its own list names, whether or not they have files; the game loads only these at the start), `areas`
 (each `resref`, `name`, `tileset`, `tiles` (width and height), `kind` (`surface`, `interior` or `underground`, from the `.are`'s
-flags), `links` (its doors and area transitions with a `LinkedTo`: `kind`, `tag`, `name`, `at` in metres, `linked_to`, and
-`to_area`, the area with an object of that tag) and `error` when it did not read), and `warnings`.
+flags), `links` and `error` when it did not read), and `warnings`.
+
+`links` are the area's doors and area transitions with a `LinkedTo`: `kind` (`door` or `trigger`), `n` (its place in the `.git`'s list
+of that kind, from 0), `tag`, `name`, `at` in metres, `linked_to`, `to_kind` (`door` or `waypoint`, what `LinkedToFlags` says),
+`to_area` (the area it leads to) and `lands` (the door or waypoint there: `area`, `kind`, `tag`, `at`). Only a door or a waypoint
+counts; a tag with the same capitals comes first, then one of the kind the link says, then the first in the module's order. When
+other areas have such an object too, `also` names them: the tag alone doesn't say which is meant.
 
 **A site:** `site` writes the static site of a module (NWN Bake's Publish screen) into `out`, over the pictures `area_iso`
 requests have written there (laid out as a tree): `manifest.jsonl` and `index.json` as `area-iso --all` writes them,

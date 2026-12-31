@@ -36,7 +36,7 @@ fn gff(file_type: &[u8; 4], fields: &[(&str, Value)]) -> Gff {
     g
 }
 
-/// `module.ifo`: two haks (the first listed wins in the game), a talk table and two areas, `beta` first.
+/// `module.ifo`: two haks (the first listed wins in the game), a talk table, two areas, `beta` first, and one without files.
 fn ifo() -> Gff {
     let hak = |n: &str| item(8, &[("Mod_Hak", text(n))]);
     let area = |n: &str| item(6, &[("Area_Name", resref(n))]);
@@ -45,7 +45,8 @@ fn ifo() -> Gff {
         &[
             ("Mod_HakList", Value::List(vec![hak("zz_top"), hak("aa_low")])),
             ("Mod_CustomTlk", text("mytlk")),
-            ("Mod_Area_list", Value::List(vec![area("beta"), area("alpha")])),
+            ("Mod_Area_list", Value::List(vec![area("beta"), area("alpha"), area("Gone")])),
+            ("Mod_Entry_Area", resref("alpha")),
         ],
     )
 }
@@ -133,6 +134,7 @@ fn every_form_of_a_module_reads_the_same() {
         assert_eq!(m.haks(), haks, "{form}");
         assert_eq!(m.tlk(), Some("mytlk"), "{form}");
         assert_eq!(m.areas(), ["beta", "alpha"], "{form}");
+        assert_eq!((m.start(), m.listed()), (Some("alpha"), &["beta", "alpha", "gone"].map(String::from)[..]), "{form}");
         let a = m.area("ALPHA").unwrap();
         assert_eq!((a.resref.as_str(), &a.are, a.git.as_ref()), ("alpha", &are("alpha"), Some(&git())), "{form}");
         let b = m.area("beta").unwrap();
