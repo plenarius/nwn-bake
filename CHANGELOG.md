@@ -5,6 +5,21 @@ change the library's API. The area manifest has its own version (`docs/area-iso.
 version (`PICTURES_VERSION`), which changes whenever a picture would. Changes not released yet wait in `changelog.d/`, a file
 each, until the release puts them in its section.
 
+## 0.13.0
+
+- **A transition says where it lands.** `module_info`'s links have `n`, `to_kind`, `lands` (the door or waypoint they lead to, and where it
+  is) and, when several areas have the tag, `also`. Before, the first area with the tag was taken without a word, and a trigger's tag
+  counted as a destination, which the game never goes to by a transition. `to_area` now prefers a tag with the same capitals and
+  the kind the link says. In the library, `module_info::join` finds the destinations again for areas a caller has changed
+  ([serve](docs/serve.md)).
+- **`module_info` says where the module starts and what it lists.** `start` is the module's entry area and `listed` its own list of
+  areas, which can name one without files or leave one out. The library has them as `ModuleSource::start` and `ModuleSource::listed`.
+  An `Info` reads back from its JSON.
+- **The Linux command runs on older systems.** It needs glibc 2.28 (Debian 10, Ubuntu 20.04 and later), where 0.12.0 needed 2.35,
+  and a release fails if that rises. Without a GPU, pictures of characters, items and placeables still need the Mesa of
+  Ubuntu 22.04, Debian 12 or newer; area pictures need neither. `scripts/build-debian.sh` writes `nwn-bake-linux`, no longer
+  `nwn-bake-debian12` ([install](docs/install.md#the-command)).
+
 ## 0.12.0 (2026-12-26)
 
 - **A placeable's picture takes a light.** The daylight comes from the north-east whatever the camera's turn, so a banner or sign
