@@ -5,7 +5,7 @@ change the library's API. The area manifest has its own version (`docs/area-iso.
 version (`PICTURES_VERSION`), which changes whenever a picture would. Changes not released yet wait in `changelog.d/`, a file
 each, until the release puts them in its section.
 
-## 0.13.0
+## 0.13.0 (2026-12-31)
 
 - **A transition says where it lands.** `module_info`'s links have `n`, `to_kind`, `lands` (the door or waypoint they lead to, and where it
   is) and, when several areas have the tag, `also`. Before, the first area with the tag was taken without a word, and a trigger's tag
